@@ -1,0 +1,13 @@
+*~
+*.log
+*.swp
+.DS_Store
+/.codex
+/.cursor/
+/.idea
+/.nova
+/.vite
+/.vscode
+/.zed
+.amp/portals/*
+Thumbs.db

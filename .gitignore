@@ -1,4 +1,6 @@
 *~
+*.db
+*.db-*
 *.log
 *.swp
 .DS_Store

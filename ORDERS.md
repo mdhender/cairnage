@@ -1,8 +1,8 @@
 # Offline orders
 
 The February 2008 `tfix_order` catalog has 97 entries.
-Cairnage 0.22.0-alpha handles 32 actions, recognizes six control entries and strips comments.
-The other 58 entries are unavailable.
+Cairnage 0.23.0-alpha handles 35 actions, recognizes six control entries and strips comments.
+The other 55 entries are unavailable.
 This is a limited offline rehearsal, not a general-purpose turn processor.
 
 ## Move files
@@ -22,6 +22,9 @@ An accepted order can still fail when the engine checks the actor or location.
 | Action (EN) | Action (DE)             | Example | Effect and limits |
 | ----------- | ----------------------- | ------- | ----------------- |
 | `REST`      | `ruhe`                  | `rest("c#21", 0.5)` | Recover freshness. Accepts characters, groups and soldier units. Days default to one. The source does not deduct the requested time ([#38](https://github.com/mdhender/cairnage/issues/38)). |
+| `TRN`       | `trainiere`             | `train("c#21", "sk#2", , 2)` | Spend two days practicing adventuring. Leave the teacher blank for self-study. The character needs at least 100 experience points in the skill. |
+| `TEAC`      | `lehre`                 | `teach("c#24", "sk#2", 2, 3, 1, "c#21")` | Offer two days of lessons at 3 per day, with one place reserved for character 21. The teacher spends the day even if nobody learns. Named instruction fails before payment ([#171](https://github.com/mdhender/cairnage/issues/171)). |
+| `TRWO`      | `behandle_Wunden`       | `treat_wounds("c#21", "c#24", 0.5)` | Attempt to treat a character or group. The original location check fails before first aid, even in the same place. No time, health or experience changes from treatment ([#168](https://github.com/mdhender/cairnage/issues/168)). |
 | `MOV`       | `bewege`                | `move("c#24", "33")` | Follow compass steps, 1 north clockwise through 8 northwest, over as many days as needed. Each day uses at most one travel day and returns unused hours. The order stays active (status 4) until arrival or a stop at the map edge, a bad step, a blocked route or a refused crossing. The optional minimum speed applies at area borders. Sightings are private and charting can be inaccurate ([#83](https://github.com/mdhender/cairnage/issues/83)). |
 | `MOVT`      | `bewege_zu`             | `move_to("c#24", "18/17")` | Travel in a straight line to coordinates (`x/y` or `map/x/y`) or to your own character, group or soldier unit, using the same options as `MOV`. Already there: no time is used. Settlements, buildings, dungeons, estates and other positions' objects are not supported as targets. |
 | `ENTH`      | `betrete_Stadt`         | `enter_habitation("g#31", "Porta")` | Enter a settlement from the surrounding area, as a character or group. A bug in the original makes every attempt fail after the location and status checks, with no time used and no movement ([#95](https://github.com/mdhender/cairnage/issues/95)). The options are accepted but have no effect. |
@@ -61,7 +64,7 @@ Some classes normally attempt criminal work even without the illegal flag.
 `SD` changes the default day with `set_date(1)`.
 `IF`, `ORSU` and `THEN` support a condition such as `if order_successful("walk") then rest("c#24")` referring to a line labeled `walk: move("c#24", "3")`.
 The first quoted non-date argument starts the runtime arguments.
-Before it, actions take optional date offset and retry count; REST, ODDJ, VBUI and VTAV also take a repeat count.
+Before it, actions take optional date offset and retry count; REST, TRN, TEAC, TRWO, ODDJ, VBUI and VTAV also take a repeat count.
 Each action costs one line per scheduled execution in the recovered catalog.
 Game 10 charges 0.1 lines per syntax error.
 
@@ -104,6 +107,18 @@ Use `SWPG` only with a nearby, unrelated group you control.
 The original checks neither distance nor consent and can create a parent cycle ([#164](https://github.com/mdhender/cairnage/issues/164), [#102](https://github.com/mdhender/cairnage/issues/102)).
 Before `DGRP`, transfer stores out of every subgroup.
 Cairnage rejects deletion involving separated bodies left behind, people in deeper subgroups or a dungeon cache.
+
+## Practice a skill
+
+Use `train("c#21", "sk#2")` for one day of self-study. After the skill, the optional arguments are teacher, days, pure training time and maximum daily fee.
+Allow more than 20 minutes per session. Other work can stretch two days of study over several calendar days.
+The default counts time spent learning. Pure mode counts experience toward the goal and also stops when the time budget runs out.
+The character can abandon ineffective study after three days. Check the completion report for experience: the original can award it and then report a time error on the next day ([#169](https://github.com/mdhender/cairnage/issues/169)).
+
+Only individual characters can train or teach here. Group and soldier pupils are unsupported.
+After the subject, `teach` takes days, daily fee, class size and an optional list of accepted characters. The defaults are one day, no fee and ten places.
+`train("c#21", "sk#2", "c#24", 2)` requests that teacher. Waiting for an absent teacher costs the pupil the day.
+Even a matching teacher or guild cannot pass the original location check. A failed lesson can leave the pupil unavailable for other orders. Languages (`la#`) require a teacher and cannot be learned by self-study.
 
 ## Traveling as a party
 
@@ -159,6 +174,8 @@ Online sites, magical services, dungeon adventures, combat, robbery, quests and 
 
 ## Rehearsal and restart
 
+`go test . -run '^TestOfflineTraining$' -count=1` runs four days, reopens the world and checks the teaching order, self-study experience, completion status and database integrity.
+
 `go test . -run '^TestOfflineSubgroups$' -count=1` attaches one party and dissolves another.
 It verifies that a second position cannot dissolve the first party, then checks the saved groups, private reports and database integrity after restart.
 
@@ -199,6 +216,6 @@ After the first report, a move on day 231 can delay that player's next report un
 | [Groups and units](https://github.com/mdhender/cairnage/issues/79) | ADTY CALL COSO RDTY SEFG SPSO TRSO |
 | [Encounters](https://github.com/mdhender/cairnage/issues/82) | ARR ASS ATK BFR BRB CAPT CONV CWAR ESC FREE KIDN PLND RSC SEDC SPY STEL STRP TACT THRT |
 | [Magic, pending spell guards](https://github.com/mdhender/cairnage/issues/4) | CAIS CASP |
-| Knowledge, quests and training | CLRW QUQU RVKN TEAC TRN TRWO |
+| Knowledge and quests | CLRW QUQU RVKN |
 | Expressions | AND HASA HASI HAST INBU INGR INHA INSA ISFO NOT OR XOR |
 | Settings, communication and other commands | LIST REAO REOR SEND SETA SETC SETG SETP SPAC SU |

@@ -147,16 +147,18 @@ func (s *simulation) executeAction(ctx context.Context, o executionOrder) (order
 	if err != nil {
 		return r, err
 	}
-	if training {
+	// Both lesson wrappers pass b_check_training=False so they can resume.
+	lesson := o.code == "TRN" || o.code == "TEAC"
+	if training && !lesson {
 		err = s.restReport(ctx, o, &r, 71, en, de, 0)
 		return r, err
 	}
 	size := 0
 	available := true
 	for _, p := range people {
-		if p.teaching || p.dungeon {
+		if p.teaching && !lesson || p.dungeon {
 			text := 70
-			if !p.teaching {
+			if !p.teaching || lesson {
 				text = 72
 				r.report = 0
 				o.position = 0

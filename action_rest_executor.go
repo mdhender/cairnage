@@ -110,6 +110,10 @@ func (s *simulation) lookupObjects(ctx context.Context, position int, kinds []in
 			query := `SELECT id_character,coalesce(ds_first_name,''),coalesce(ds_family_name,''),coalesce(ds_appellation,''),
  coalesce(iif(?1,cf_name_presented_german,cf_name_presented),'') FROM tkey_character WHERE id_character>0 ORDER BY id_character`
 			switch k {
+			case gobSkill:
+				query = `SELECT id_skill,coalesce(ds_skill_name,''),coalesce(ds_skill_name_german,''),'','' FROM tfix_skill WHERE id_skill>0 ORDER BY id_skill`
+			case gobLanguage:
+				query = `SELECT id_language,coalesce(ds_language_name,''),coalesce(ds_language_name_german,''),'','' FROM tkey_language WHERE id_language>0 ORDER BY id_language`
 			case gobHabitation:
 				query = `SELECT id_habitation,coalesce(ds_habitation_name,''),'','','' FROM tkey_habitation WHERE id_habitation>0 ORDER BY id_habitation`
 			case gobBuilding, gobDungeon:
@@ -149,7 +153,7 @@ func (s *simulation) lookupObjects(ctx context.Context, position int, kinds []in
 					continue
 				}
 				d := restDistance(name, candidate)
-				if k == restGroup && !german || k == gobBuilding || k == gobDungeon {
+				if k == restGroup && !german || k == gobBuilding || k == gobDungeon || k == gobSkill || k == gobLanguage {
 					d = min(restDistance(name, first), restDistance(name, family))
 				}
 				if strings.Contains(name, " ") && strings.Contains(shown, " ") {

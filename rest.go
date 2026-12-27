@@ -195,13 +195,22 @@ func (s *simulation) compileLine(ctx context.Context, m *playerMove, c catalog, 
 	}
 	// GOB_by_Name validates an explicit target prefix against the catalog
 	// during compilation, leaving the type check to the action.
-	checkTarget := d.code == "EXIB" && len(args) == o.runtime+2
+	var targets []argument
+	params := args[o.runtime+1:]
 	switch d.code {
-	case "FIND", "EXAB", "EXAH", "VBUI", "VTAV", "ENTB", "HIRE", "DISM", "SWPG", "APLD":
-		checkTarget = true
+	case "EXIB":
+		if len(params) == 1 {
+			targets = params
+		}
+	case "FIND", "EXAB", "EXAH", "VBUI", "VTAV", "ENTB", "HIRE", "DISM", "SWPG", "APLD", "TRWO":
+		targets = params[:min(1, len(params))]
+	case "TRN":
+		targets = params[:min(2, len(params))]
+	case "TEAC":
+		targets = append([]argument{params[0]}, params[min(4, len(params)):]...)
 	}
-	if checkTarget && len(args) > o.runtime+1 {
-		if prefix, _, ok := strings.Cut(args[o.runtime+1].text, "#"); ok && strings.TrimSpace(prefix) != "" {
+	for _, target := range targets {
+		if prefix, _, ok := strings.Cut(target.text, "#"); ok && strings.TrimSpace(prefix) != "" {
 			var valid bool
 			err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM tfix_game_object WHERE id_game_object BETWEEN 1 AND 39 AND (ds_input_letters=?1 OR (?2 AND ds_input_letters_german=?1)))`, strings.TrimSpace(prefix), m.german).Scan(&valid)
 			if err != nil || !valid {

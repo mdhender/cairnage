@@ -15,5 +15,8 @@
 /.zed
 .amp/portals/*
 
+# games
+/games
+
 # executables that agents might drop in the root
 /migrate

@@ -45,20 +45,7 @@ func prepareSimulationDay(ctx context.Context, db *sql.DB, game int, backup stri
 		}
 	}
 
-	// Reserve the file ourselves so SQLite cannot create a world-readable copy.
-	path, err := filepath.Abs(backup)
-	if err != nil {
-		return day, err
-	}
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-	if err != nil {
-		return day, err
-	}
-	if err = f.Close(); err == nil {
-		_, err = db.ExecContext(ctx, `VACUUM INTO ?`, path)
-	}
-	if err != nil {
-		os.Remove(path)
+	if err := copyDatabase(ctx, db, backup); err != nil {
 		return day, fmt.Errorf("back up game %d: %w", game, err)
 	}
 
@@ -85,4 +72,23 @@ func prepareSimulationDay(ctx context.Context, db *sql.DB, game int, backup stri
 	WHERE (?1 + s.dl_scenario_starting_day - 2) % year_days < last_day
 	ORDER BY id_month LIMIT 1`, day.date).Scan(&day.month, &day.dayOfMonth)
 	return day, nil
+}
+
+// Reserve the file ourselves so SQLite cannot create a world-readable copy.
+func copyDatabase(ctx context.Context, db *sql.DB, backup string) error {
+	path, err := filepath.Abs(backup)
+	if err != nil {
+		return err
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		return err
+	}
+	if err = f.Close(); err == nil {
+		_, err = db.ExecContext(ctx, `VACUUM INTO ?`, path)
+	}
+	if err != nil {
+		os.Remove(path)
+	}
+	return err
 }

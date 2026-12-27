@@ -29,9 +29,8 @@ type moveFile struct {
 	id, status, until int
 }
 
-// Fill_Move_File_Table (morg_player_order_compilation:564). Snapshot every
-// input before processing the first one. No mail client or historical paths.
-func (s *simulation) stageMoves(ctx context.Context, inbox, backup string) ([]moveFile, error) {
+// Preserve arrival order on replay, including moves with no incoming row.
+func copyMoves(inbox, backup string) ([]os.FileInfo, error) {
 	entries, err := os.ReadDir(inbox)
 	if err != nil {
 		return nil, err
@@ -39,9 +38,7 @@ func (s *simulation) stageMoves(ctx context.Context, inbox, backup string) ([]mo
 	if err := os.Mkdir(backup, 0700); err != nil {
 		return nil, err
 	}
-	if _, err := s.db.ExecContext(ctx, `DELETE FROM ttmp_move_file`); err != nil {
-		return nil, err
-	}
+	var inputs []os.FileInfo
 	for _, entry := range entries {
 		name := entry.Name()
 		if !entry.Type().IsRegular() || !strings.EqualFold(filepath.Ext(name), ".txt") {
@@ -55,9 +52,30 @@ func (s *simulation) stageMoves(ctx context.Context, inbox, backup string) ([]mo
 		if err != nil {
 			return nil, err
 		}
-		if err := os.WriteFile(filepath.Join(backup, name), data, 0600); err != nil {
+		path := filepath.Join(backup, name)
+		if err := os.WriteFile(path, data, 0600); err != nil {
 			return nil, err
 		}
+		if err := os.Chtimes(path, info.ModTime(), info.ModTime()); err != nil {
+			return nil, err
+		}
+		inputs = append(inputs, info)
+	}
+	return inputs, nil
+}
+
+// Fill_Move_File_Table (morg_player_order_compilation:564). Snapshot every
+// input before processing the first one. No mail client or historical paths.
+func (s *simulation) stageMoves(ctx context.Context, inbox, backup string) ([]moveFile, error) {
+	inputs, err := copyMoves(inbox, backup)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM ttmp_move_file`); err != nil {
+		return nil, err
+	}
+	for _, info := range inputs {
+		name := info.Name()
 		_, err = s.db.ExecContext(ctx, `INSERT INTO ttmp_move_file(ds_move_file_name,dt_creation_date,fi_incoming)
 			SELECT ?,coalesce(dt_time_received,?),coalesce(fi_message,0) FROM (SELECT 1)
 			LEFT JOIN tdta_incoming ON ds_move_file_name=? ORDER BY fi_message DESC LIMIT 1`,

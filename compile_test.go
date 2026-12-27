@@ -42,8 +42,7 @@ func writeMoves(t *testing.T, files map[string]string) string {
 	return dir
 }
 
-func TestRunThroughOrders(t *testing.T) {
-	s := restSimulation(t, `
+const orderDayFixture = `
 	INSERT INTO tfix_Mystic_Realms_simulation_status VALUES(2,'parallel');
 	INSERT INTO tfix_order_execution_status(id_order_execution_status) VALUES(7);
 	INSERT INTO tkey_area(fi_map,id_x_coord,id_y_coord) VALUES(1,3,8);
@@ -51,10 +50,15 @@ func TestRunThroughOrders(t *testing.T) {
 	INSERT INTO tkey_people(id_people,fi_std_elite_soldier_type) VALUES(0,1);
 	INSERT INTO tfix_special_ability(id_special_ability) VALUES(8),(9);
 	INSERT INTO tdta_equipment(id_equipment) VALUES(0);
-	UPDATE tkey_character SET cf_physical_game=7,cf_ordering_game=7,dn_time_left=0 WHERE id_character=22;`)
-	inbox := writeMoves(t, map[string]string{"local.txt": `begin_Mys(7,11,pilot,31,Orchid)
+	UPDATE tkey_character SET cf_physical_game=7,cf_ordering_game=7,dn_time_left=0 WHERE id_character=22;`
+
+const restMove = `begin_Mys(7,11,pilot,31,Orchid)
 rest("c#22",0.5)
-end_Mys()`})
+end_Mys()`
+
+func TestRunThroughOrders(t *testing.T) {
+	s := restSimulation(t, orderDayFixture)
+	inbox := writeMoves(t, map[string]string{"local.txt": restMove})
 	if err := RunThroughOrders(t.Context(), s.db, 7, inbox, filepath.Join(t.TempDir(), "checkpoint")); err != nil {
 		t.Fatal(err)
 	}

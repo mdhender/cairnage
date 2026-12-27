@@ -51,6 +51,14 @@ func (s *simulation) start(ctx context.Context, days int, backup string) (err er
 		Scan(&s.scenario, &s.magicFactor, &s.fluctuationSeed, &s.fluctuation, &s.date); err != nil {
 		return fmt.Errorf("load scenario: %w", err)
 	}
+	if err := s.prepareCycle(ctx, 1, backup); err != nil {
+		return err
+	}
+	ready = true
+	return nil
+}
+
+func (s *simulation) prepareCycle(ctx context.Context, cycle int, backup string) error {
 	// GM_Task_Warning counts all games. The offline default is the dialog's No.
 	var tasks int
 	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM tdta_gamemaster_task WHERE db_task_completed=0`).Scan(&tasks); err != nil {
@@ -59,25 +67,24 @@ func (s *simulation) start(ctx context.Context, days int, backup string) (err er
 	if tasks > 0 {
 		if !s.skipGMTasks {
 			s.date--
-			s.record(ctx, true, "msim_main: Master_Process", "Simulation cycle 1 was unsuccessful")
+			s.record(ctx, true, "msim_main: Master_Process", fmt.Sprintf("Simulation cycle %d was unsuccessful", cycle))
 			return fmt.Errorf("%d unfinished gamemaster tasks", tasks)
 		}
 		s.record(ctx, false, "msim_main: GM_Task_Warning", fmt.Sprintf("Skipping %d unfinished gamemaster tasks", tasks))
 	}
-	s.record(ctx, false, "msim_main: Simulation_Cycle_Main", "Starting simulation cycle 1")
-	day, err := prepareSimulationDay(ctx, s.db, s.game, backup, s.regenerate)
+	s.record(ctx, false, "msim_main: Simulation_Cycle_Main", fmt.Sprintf("Starting simulation cycle %d", cycle))
+	day, err := prepareSimulationDay(ctx, s.db, s.game, backup, s.regenerate || cycle > 1)
 	if err != nil {
 		s.record(ctx, true, "msim_main: Simulation_Cycle_Preparation", err.Error())
-		s.record(ctx, true, "msim_main: Simulation_Cycle_Main", "Preparation of simulation cycle 1 failed")
+		s.record(ctx, true, "msim_main: Simulation_Cycle_Main", fmt.Sprintf("Preparation of simulation cycle %d failed", cycle))
 		s.date--
-		s.record(ctx, true, "msim_main: Master_Process", "Simulation cycle 1 was unsuccessful")
+		s.record(ctx, true, "msim_main: Master_Process", fmt.Sprintf("Simulation cycle %d was unsuccessful", cycle))
 		return err
 	}
 	s.simulationDay = day
 	if day.monthWarning != nil {
 		s.record(ctx, true, "mstd_date: Get_Month", day.monthWarning.Error())
 	}
-	ready = true
 	return nil
 }
 

@@ -53,6 +53,10 @@ func runPendingDay(ctx context.Context, db *sql.DB, game int, inbox, checkpoint 
 		return err
 	}
 	defer func() { err = errors.Join(err, s.release(ctx)) }()
+	return s.runStages(ctx, inbox, checkpoint, stop)
+}
+
+func (s *simulation) runStages(ctx context.Context, inbox, checkpoint string, stop dayStage) error {
 	if err := s.compileMoves(ctx, inbox, filepath.Join(checkpoint, "moves")); err != nil {
 		s.record(ctx, true, "morg_player_order_compilation: Compile_Moves", err.Error())
 		return err

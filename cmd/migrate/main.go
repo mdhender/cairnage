@@ -21,6 +21,7 @@ import (
 )
 
 var (
+	game10   = flag.Bool("game10", false, "recover Game 10 positions with synthetic test accounts")
 	archives = flag.String("archives", "../channing", "root of the private archive")
 	catalog  = flag.String("catalog", "../gae/reference/schemas", "GAE inventory directory")
 	bakdump  = flag.String("bakdump", "bakdump", "Shadowcairn SQL Server 2000 reader")
@@ -195,6 +196,9 @@ func load(tx *sql.Tx, files map[string]string) error {
 		total += got
 	}
 	fmt.Printf("reconciled %d rows across %d tables\n", total, len(counts))
+	if *game10 {
+		return recoverGame10(tx, filepath.Join(*archives, "mysproj/Backup/SEAJAY2001_IN_DM.MDB"))
+	}
 	return nil
 }
 

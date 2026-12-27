@@ -99,4 +99,23 @@ These archives span different dates and do not represent a synchronized live tur
   All non-NULL keys in that audit resolve.
 - [SeaJay has no live accounts or positions](https://github.com/mdhender/cairnage/issues/6).
   The setup records cannot substitute for them.
-  The original engine deletes queued orders for missing positions, so use synthetic players and positions before testing orders.
+  The original engine deletes queued orders for missing positions.
+
+## Build a Game 10 snapshot for engine tests
+
+Use `-game10` on the migration command above to populate the same SQLite file after archive reconciliation.
+The command also requires `mysproj/Backup/SEAJAY2001_IN_DM.MDB` under the archive root.
+
+```sh
+CGO_ENABLED=0 go run ./cmd/migrate -game10 -bakdump .amp/in/bakdump cairnage.db > migration.log
+```
+
+The importer adds 11 positions, 11 synthetic accounts, 11 synthetic addresses and 21 report-format links (802,092 rows total).
+Position 11 remains inactive. Game 1 and the two empty Game 10 slots are excluded.
+The day 51 backup supplies only position IDs, main characters, active flags and format links.
+Players start in free mode on day 225 with zero turn, move and report counters and pickup instead of email.
+The test credentials are predictable. Keep the file offline and private: the other stores still contain historical data.
+
+The ownership check follows two levels of character control from `msim_day_end.txt:3005–3028`.
+It confirms all 37 cached assignments and finds one additional character for position 5.
+It leaves the imported cache unchanged.

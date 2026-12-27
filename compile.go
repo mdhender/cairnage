@@ -18,7 +18,18 @@ import (
 // a dedicated local inbox. It does not execute orders or complete the day.
 // The checkpoint directory must be new. Consumed files move to a private
 // archive inside the inbox; held files remain in place for the next attempt.
-func CompileMoves(ctx context.Context, db *sql.DB, game int, inbox, checkpoint string) (err error) {
+func CompileMoves(ctx context.Context, db *sql.DB, game int, inbox, checkpoint string) error {
+	return runPendingDay(ctx, db, game, inbox, checkpoint, false)
+}
+
+// RunThroughOrders prepares a disposable world and compiles the same local
+// inbox as CompileMoves, then runs day resets and due orders. It leaves the
+// day pending. Restore the checkpoint before replaying the day.
+func RunThroughOrders(ctx context.Context, db *sql.DB, game int, inbox, checkpoint string) error {
+	return runPendingDay(ctx, db, game, inbox, checkpoint, true)
+}
+
+func runPendingDay(ctx context.Context, db *sql.DB, game int, inbox, checkpoint string, execute bool) (err error) {
 	if err := os.Mkdir(checkpoint, 0700); err != nil {
 		return err
 	}
@@ -31,7 +42,13 @@ func CompileMoves(ctx context.Context, db *sql.DB, game int, inbox, checkpoint s
 		s.record(ctx, true, "morg_player_order_compilation: Compile_Moves", err.Error())
 		return err
 	}
-	return nil
+	if !execute {
+		return nil
+	}
+	if err := s.startDay(ctx); err != nil {
+		s.record(ctx, true, "msim_day_begin: Beginning_of_Simulation_Day_Resets", err.Error())
+	}
+	return s.executeOrders(ctx)
 }
 
 type orderDefinition struct {

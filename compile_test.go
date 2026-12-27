@@ -42,6 +42,28 @@ func writeMoves(t *testing.T, files map[string]string) string {
 	return dir
 }
 
+func TestRunThroughOrders(t *testing.T) {
+	s := restSimulation(t, `
+	INSERT INTO tfix_Mystic_Realms_simulation_status VALUES(2,'parallel');
+	INSERT INTO tfix_order_execution_status(id_order_execution_status) VALUES(7);
+	INSERT INTO tkey_area(fi_map,id_x_coord,id_y_coord) VALUES(1,3,8);
+	INSERT INTO tkey_title(id_title) VALUES(0);
+	INSERT INTO tkey_people(id_people,fi_std_elite_soldier_type) VALUES(0,1);
+	INSERT INTO tfix_special_ability(id_special_ability) VALUES(8),(9);
+	INSERT INTO tdta_equipment(id_equipment) VALUES(0);
+	UPDATE tkey_character SET cf_physical_game=7,cf_ordering_game=7,dn_time_left=0 WHERE id_character=22;`)
+	inbox := writeMoves(t, map[string]string{"local.txt": `begin_Mys(7,11,pilot,31,Orchid)
+rest("c#22",0.5)
+end_Mys()`})
+	if err := RunThroughOrders(t.Context(), s.db, 7, inbox, filepath.Join(t.TempDir(), "checkpoint")); err != nil {
+		t.Fatal(err)
+	}
+	checkValue(t, s.db, `SELECT coalesce(group_concat(ds_entry_text),'') FROM tdta_simulation_log WHERE db_error`, "")
+	checkValue(t, s.db, `SELECT printf('%.6f/%g',dd_current_freshness,dn_time_left) FROM tkey_character WHERE id_character=22`, "0.984189/1")
+	checkValue(t, s.db, `SELECT dm_text FROM tdta_order_to_be_executed JOIN tdta_report ON id_report=fi_execution_report WHERE fi_order_execution_status=7 AND dl_executing_game_object_id=22`, "North was resting")
+	checkValue(t, s.db, `SELECT dl_current_module_date FROM tkey_Mystic_Realms_game WHERE fi_simulation_status=0 AND db_current_module_date_updated=0`, "13")
+}
+
 func TestCompileMoves(t *testing.T) {
 	db := simulationDB(t, moveFixture+`
 	INSERT INTO tdta_message(id_message) VALUES(1),(2),(3),(4),(5),(6),(7),(8);

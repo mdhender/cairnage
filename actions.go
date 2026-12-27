@@ -187,70 +187,7 @@ func (s *simulation) fillTemplate(ctx context.Context, t string, german bool, va
 			t = strings.ReplaceAll(t, marker, strconv.Itoa(v))
 		}
 	}
-	for start := strings.Index(t, "<"); start >= 0; start = strings.Index(t, "<") {
-		end := start + 1
-		for end < len(t) && t[end] != ' ' && t[end] != '"' && t[end] != '>' {
-			end++
-		}
-		classifier := strings.TrimSpace(t[start+1 : end])
-		// Find_Right_End_of_Classifier skips quoted list elements.
-		stop, quoted := end, false
-		for stop < len(t) && (quoted || t[stop] != '>') {
-			if t[stop] == '"' {
-				quoted = !quoted
-			}
-			stop++
-		}
-		var options []string
-		if list := strings.TrimSpace(t[end:stop]); strings.HasPrefix(list, `"`) && strings.HasSuffix(list, `"`) && len(list) > 1 {
-			options = strings.Split(list[1:len(list)-1], `","`)
-		}
-		pick := func() string {
-			if len(options) == 0 {
-				return ""
-			}
-			return options[int(s.random.Float64()*float64(len(options)))]
-		}
-		filling := ""
-		switch {
-		case classifier == "#R":
-			filling = pick()
-		case strings.HasPrefix(classifier, "#"):
-			n, err := strconv.Atoi(classifier[1:])
-			if err != nil {
-				s.record(ctx, true, "mstd_string_and_text: Fill_Special_Templates", "Unknown or illegal template class <"+classifier+">")
-				break
-			}
-			if n < 1 || n > len(values) {
-				filling = pick()
-				break
-			}
-			switch v := values[n-1].(type) {
-			case string:
-				filling = v
-			case nil:
-				filling = pick()
-			default:
-				var x float64
-				if i, ok := v.(int); ok {
-					x = float64(i)
-				} else {
-					x = v.(float64)
-				}
-				if len(options) == 0 {
-					filling = formatNumber(x, german)
-				} else {
-					filling = options[min(max(int(math.RoundToEven(x)), 1), len(options))-1]
-				}
-			}
-		default:
-			s.record(ctx, true, "mstd_string_and_text: Fill_Special_Templates", "Unknown or illegal template class <"+classifier+">")
-		}
-		if stop < len(t) {
-			stop++
-		}
-		t = t[:start] + filling + t[stop:]
-	}
+	t = s.specialTemplates(ctx, t, german, values)
 	if dot := strings.Index(t, "."); dot >= 0 {
 		t = capitalize(t)
 		for dot > 0 && dot < len(t)-2 {
@@ -265,6 +202,209 @@ func (s *simulation) fillTemplate(ctx context.Context, t string, german bool, va
 		}
 	}
 	return strings.ReplaceAll(strings.ReplaceAll(t, ",,", ","), ",.", ".")
+}
+
+// templateNumber reads an insertion as VBA's IsNumeric would.
+func templateNumber(v any) (float64, bool) {
+	switch v := v.(type) {
+	case int:
+		return float64(v), true
+	case float64:
+		return v, true
+	case string:
+		n, err := strconv.ParseFloat(strings.TrimSpace(v), 64)
+		return n, err == nil
+	}
+	return 0, false
+}
+
+// Fill_Special_Templates (mstd_string_and_text:544). Each pass fills the
+// first remaining "<#" template and every identical copy of it, then
+// searches again from the start, so nested templates fill in turn. An
+// error ends the pass and leaves the remaining templates as they are.
+func (s *simulation) specialTemplates(ctx context.Context, t string, german bool, values []any) string {
+	const proc = "mstd_string_and_text: Fill_Special_Templates"
+	var fixed [10]float64
+	for start := strings.Index(t, "<#"); start >= 0; start = strings.Index(t, "<#") {
+		end := start + 2
+		for end < len(t) && t[end] != ' ' && t[end] != '"' && t[end] != '>' {
+			end++
+		}
+		classifier := strings.TrimSpace(t[start+2 : end])
+		stop := templateEnd(t, end)
+		options := selectionList(t[end:stop])
+		param := func(suffix string) (int, bool) {
+			n, err := strconv.Atoi(strings.TrimSuffix(classifier, suffix))
+			return n - 1, err == nil && n >= 1 && n <= len(values)
+		}
+		filling := ""
+		number, numeric := strconv.Atoi(classifier)
+		switch {
+		case classifier == "":
+			s.record(ctx, true, proc, "Empty template class identifier given")
+		case numeric == nil:
+			i := number - 1
+			switch {
+			case i < 0 || i >= len(values):
+				if len(options) > 0 {
+					filling = options[int(s.random.Float64()*float64(len(options)))]
+				} else {
+					s.record(ctx, true, proc, fmt.Sprintf("Template #%d does not have a fill parameter", number))
+				}
+			case values[i] == nil:
+				if len(options) > 0 {
+					// Int(Rnd*(UBound+1)) on a one-based list can draw 0.
+					k := int(s.random.Float64() * float64(len(options)+1))
+					if k == 0 {
+						s.record(ctx, true, proc, "Subscript out of range")
+						return t
+					}
+					filling = options[k-1]
+				}
+			default:
+				x, ok := templateNumber(values[i])
+				if !ok {
+					filling = fmt.Sprint(values[i])
+				} else if len(options) == 0 {
+					filling = formatNumber(x, german)
+					if text, isText := values[i].(string); isText {
+						filling = text
+					}
+				} else {
+					filling = options[min(max(int(math.RoundToEven(x)), 1), len(options))-1]
+				}
+			}
+		case classifier == "R":
+			if len(options) > 0 {
+				filling = options[int(s.random.Float64()*float64(len(options)))]
+			}
+		case len(classifier) == 2 && classifier[0] == 'R' && classifier[1] >= '0' && classifier[1] <= '9':
+			k := classifier[1] - '0'
+			if fixed[k] == 0 {
+				fixed[k] = s.random.Float64()
+			}
+			if len(options) > 0 {
+				filling = options[int(fixed[k]*float64(len(options)))]
+			}
+		case strings.HasSuffix(classifier, "+POSSESSIVE"):
+			if i, ok := param("+POSSESSIVE"); ok {
+				filling = possessiveNoun(fmt.Sprint(values[i]), german)
+			} else {
+				s.record(ctx, true, proc, "Template "+classifier+" does not have a fill parameter")
+			}
+		case strings.HasSuffix(classifier, "+ID"):
+			if i, ok := param("+ID"); ok {
+				if _, ok := templateNumber(values[i]); !ok {
+					// Report_ID_Format(CLng(...)) raises a type mismatch.
+					s.record(ctx, true, proc, "Type mismatch")
+					return t
+				}
+			}
+			s.record(ctx, true, proc, "Unsupported template class <#"+classifier+">")
+		default:
+			// MONEY and +MONEY need Money_Name; no supported order uses them.
+			s.record(ctx, true, proc, "Unknown or unsupported template class <#"+classifier+">")
+		}
+		if stop < len(t) {
+			stop++
+		}
+		t = strings.ReplaceAll(t, t[start:stop], filling)
+	}
+	return t
+}
+
+// Find_Right_End_of_Classifier counts nested "<#" markers.
+func templateEnd(t string, i int) int {
+	depth := 0
+	for ; i < len(t); i++ {
+		switch {
+		case t[i] == '>' && depth == 0:
+			return i
+		case t[i] == '>':
+			depth--
+		case strings.HasPrefix(t[i:], "<#"):
+			depth++
+		}
+	}
+	return len(t)
+}
+
+// Parse_Selection_List: comma-separated elements, quoted or trimmed. After a
+// quoted element only the next comma starts another one, so in
+// `"a";"b"` the list holds just "a". Nested templates stay in the element.
+func selectionList(list string) []string {
+	list = strings.TrimSpace(list)
+	var out []string
+	for i := 0; i < len(list); {
+		if !strings.HasPrefix(strings.TrimLeft(list[i:], " "), `"`) {
+			next := strings.IndexByte(list[i+1:], ',')
+			if next < 0 {
+				return append(out, strings.TrimSpace(list[i:]))
+			}
+			out = append(out, strings.TrimSpace(list[i:i+1+next]))
+			i += next + 2
+			continue
+		}
+		i += strings.IndexByte(list[i:], '"')
+		j := i
+		for {
+			j = elementEnd(list, j+1)
+			if j < len(list)-1 && list[j+1] == '"' {
+				j++ // a doubled quotation mark
+				continue
+			}
+			break
+		}
+		out = append(out, strings.ReplaceAll(list[i+1:j], `""`, `"`))
+		next := strings.IndexByte(list[min(j+1, len(list)):], ',')
+		if next < 0 {
+			return out
+		}
+		i = j + 1 + next + 1
+	}
+	return out
+}
+
+// Find_Right_End_Selection_List_Element: the next quotation mark outside a
+// nested template, or the end of the list.
+func elementEnd(list string, i int) int {
+	depth := 0
+	for ; i < len(list); i++ {
+		switch {
+		case list[i] == '>':
+			depth = max(0, depth-1)
+		case strings.HasPrefix(list[i:], "<#"):
+			depth++
+		case list[i] == '"' && depth == 0:
+			return i
+		}
+	}
+	return len(list)
+}
+
+// Possessive_Form_of_Noun (mstd_grammar:619). Access compares text without
+// case.
+func possessiveNoun(noun string, german bool) string {
+	suffix := ""
+	if strings.Contains(noun, "(") {
+		i := strings.Index(noun, " (")
+		if i < 0 {
+			i = strings.Index(noun, "(")
+		}
+		noun, suffix = noun[:i], noun[i:]
+	}
+	last := strings.ToLower(noun[max(0, len(noun)-1):])
+	switch {
+	case german && (last == "s" || last == "z" || last == "x"):
+		noun += "es"
+	case german:
+		noun += "s"
+	case last == "s":
+		noun += "'"
+	default:
+		noun += "'s"
+	}
+	return noun + suffix
 }
 
 // Capitalize changes only a-z and the German umlauts ä, ö and ü.

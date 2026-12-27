@@ -163,7 +163,6 @@ func TestActionChatFailures(t *testing.T) {
 
 func TestActionChatUnsupported(t *testing.T) {
 	for _, tc := range []struct{ name, setup, line, want string }{
-		{"hidden", `UPDATE tkey_character SET dn_applying_stealth=1 WHERE id_character=24;`, `myr_CHAT('c#21',24)`, "CHAT cannot search for a target who may be hidden yet."},
 		{"keywords", "", `myr_CHAT('c#21',24,1,0,0,'gold')`, "CHAT does not support keywords yet."},
 		{"trusted", `UPDATE tkey_Mystic_Realms_position SET fi_main_character=21 WHERE id_position=12;
  UPDATE tkey_character SET fi_controlling_character=21 WHERE id_character=24;`, `myr_CHAT('c#21',24)`, "CHAT with characters of the same position or an information alliance is not supported yet."},

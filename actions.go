@@ -7,7 +7,6 @@ import (
 	"context"
 	"fmt"
 	"math"
-	"slices"
 	"strconv"
 	"strings"
 )
@@ -29,8 +28,6 @@ type playerAction struct {
 }
 
 var playerActions = map[string]playerAction{}
-
-func (a playerAction) accepts(kind int) bool { return slices.Contains(a.kinds, kind) }
 
 // Get_Optional_Parameters treats an omitted or Null parameter as missing.
 func optionalMissing(args []argument, i int) bool {

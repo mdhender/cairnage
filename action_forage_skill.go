@@ -11,7 +11,7 @@ import (
 
 // Soldier_Unit_Eff_Skill_Level (mstd_soldier:22,136,378,462). Skill uses
 // the type category and ignores the computed attribute factor (#132).
-func (s *simulation) forageSoldierSkill(ctx context.Context, m restMember, world int) (float64, error) {
+func (s *simulation) soldierSkill(ctx context.Context, m restMember, world, skill int) (float64, error) {
 	var level, health, intelligence, mutation float64
 	var physical bool
 	err := s.db.QueryRowContext(ctx, `SELECT coalesce(u.dn_experience_level*k.dn_level_factor,0),u.dn_unwounded,
@@ -20,8 +20,8 @@ func (s *simulation) forageSoldierSkill(ctx context.Context, m restMember, world
  SELECT 1 FROM tkey_map JOIN tkey_plane ON id_plane=fi_plane WHERE id_map=? AND db_material)
  FROM tkey_soldier_unit u JOIN tkey_soldier_type t ON t.id_soldier_type=u.fi_soldier_type
  JOIN tkey_race r ON id_race=t.fi_race LEFT JOIN tkey_mutation x ON x.id_mutation=t.fi_mutation AND x.id_mutation<>0
- LEFT JOIN trel_soldier_type_x_skill k ON k.fi_soldier_type=t.fi_soldier_type_category AND k.fi_skill=13
- WHERE u.id_soldier_unit=?`, world, m.id).Scan(&level, &health, &intelligence, &mutation, &physical)
+ LEFT JOIN trel_soldier_type_x_skill k ON k.fi_soldier_type=t.fi_soldier_type_category AND k.fi_skill=?
+ WHERE u.id_soldier_unit=?`, world, skill, m.id).Scan(&level, &health, &intelligence, &mutation, &physical)
 	if err != nil || level == 0 {
 		return 0, err
 	}

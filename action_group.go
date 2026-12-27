@@ -633,7 +633,7 @@ func (g *groupOrder) find(ctx context.Context, group int) (found, rejected bool,
 		if err != nil {
 			return false, false, err
 		}
-		reachable, err := s.trivialCaseReaches(ctx, target, start)
+		reachable, err := s.trivialCaseReaches(ctx, target, start, searchScope{})
 		if err != nil {
 			return false, false, err
 		}

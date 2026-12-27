@@ -172,7 +172,11 @@ func (s *simulation) compileLine(ctx context.Context, m *playerMove, c catalog, 
 		object = strings.TrimSpace(value)
 		if prefix != "" {
 			var valid bool
-			kinds, _ := json.Marshal(action.kinds)
+			allowed := action.kinds
+			if d.code == "FIND" { // myr_FIND accepts soldiers only at compile time (#152).
+				allowed = []int{restCharacter, restGroup, restSoldier}
+			}
+			kinds, _ := json.Marshal(allowed)
 			err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM tfix_game_object WHERE id_game_object BETWEEN 1 AND 39
 				AND (ds_input_letters=?1 OR (?2 AND ds_input_letters_german=?1)) AND (?3='REST' OR id_game_object IN (SELECT value FROM json_each(?4))))`, prefix, m.german, d.code, string(kinds)).Scan(&valid)
 			if err != nil || !valid {
@@ -188,6 +192,17 @@ func (s *simulation) compileLine(ctx context.Context, m *playerMove, c catalog, 
 	}
 	if !action.params(args[o.runtime+1:]) {
 		return o, false, nil
+	}
+	// GOB_by_Name validates an explicit target prefix against the catalog
+	// during compilation, leaving the type check to the action.
+	if (d.code == "FIND" || d.code == "EXAB" || d.code == "EXAH") && len(args) > o.runtime+1 {
+		if prefix, _, ok := strings.Cut(args[o.runtime+1].text, "#"); ok && strings.TrimSpace(prefix) != "" {
+			var valid bool
+			err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM tfix_game_object WHERE id_game_object BETWEEN 1 AND 39 AND (ds_input_letters=?1 OR (?2 AND ds_input_letters_german=?1)))`, strings.TrimSpace(prefix), m.german).Scan(&valid)
+			if err != nil || !valid {
+				return o, false, err
+			}
+		}
 	}
 	o.cost += d.cost * float64(o.repeats+1)
 	literals := make([]string, len(args))

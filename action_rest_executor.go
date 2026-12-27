@@ -8,6 +8,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"strings"
 )
 
@@ -54,14 +55,20 @@ func (s *simulation) restOwner(ctx context.Context, a executor) (int, error) {
 	return position, err
 }
 
+func (s *simulation) lookupActor(ctx context.Context, o executionOrder, args []argument) (executor, error) {
+	// Keep the existing executor tie order: character, group, soldier.
+	kinds := slices.Sorted(slices.Values(playerActions[o.code].kinds))
+	return s.lookupObjects(ctx, o.position, kinds, args)
+}
+
 // Search_GOB_By_Name, morg_player_order_execution:1422. Numeric references
 // participate even if missing. Equal distances prefer ownership then lower ID.
-func (s *simulation) lookupActor(ctx context.Context, o executionOrder, args []argument) (executor, error) {
+func (s *simulation) lookupObjects(ctx context.Context, position int, kinds []int, args []argument) (executor, error) {
 	var best executor
 	if len(args) == 0 {
 		return best, nil
 	}
-	position, name := o.position, strings.TrimSpace(args[0].text)
+	name := strings.TrimSpace(args[0].text)
 	var german bool
 	if err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM tkey_Mystic_Realms_position WHERE id_position=? AND db_alternative_language)`, position).Scan(&german); err != nil {
 		return best, err
@@ -86,8 +93,8 @@ func (s *simulation) lookupActor(ctx context.Context, o executionOrder, args []a
 	name = strings.ToUpper(strings.Join(strings.Fields(name), " "))
 	id, numeric := (argument{text: name}).integer()
 	bestDistance := 5
-	for _, k := range []int{restCharacter, restGroup, restSoldier} {
-		if kind != 0 && k != kind || !playerActions[o.code].accepts(k) {
+	for _, k := range kinds {
+		if kind != 0 && k != kind {
 			continue
 		}
 		var matches []executor
@@ -102,7 +109,13 @@ func (s *simulation) lookupActor(ctx context.Context, o executionOrder, args []a
 			}
 			query := `SELECT id_character,coalesce(ds_first_name,''),coalesce(ds_family_name,''),coalesce(ds_appellation,''),
  coalesce(iif(?1,cf_name_presented_german,cf_name_presented),'') FROM tkey_character WHERE id_character>0 ORDER BY id_character`
-			if k == restGroup {
+			switch k {
+			case gobHabitation:
+				query = `SELECT id_habitation,coalesce(ds_habitation_name,''),'','','' FROM tkey_habitation WHERE id_habitation>0 ORDER BY id_habitation`
+			case gobBuilding, gobDungeon:
+				table := findTables[k]
+				query = `SELECT id_` + table + `,coalesce(ds_` + table + `_name,''),coalesce(ds_` + table + `_name_german,''),'','' FROM tkey_` + table + ` WHERE id_` + table + `>0 ORDER BY id_` + table
+			case restGroup:
 				query = `SELECT id_group,coalesce(iif(?1,ds_group_name_german,ds_group_name),''),
  coalesce(iif(?1,'',ds_group_name_german),''),'','' FROM tkey_group WHERE id_group>0 ORDER BY id_group`
 			}
@@ -136,7 +149,7 @@ func (s *simulation) lookupActor(ctx context.Context, o executionOrder, args []a
 					continue
 				}
 				d := restDistance(name, candidate)
-				if k == restGroup && !german {
+				if k == restGroup && !german || k == gobBuilding || k == gobDungeon {
 					d = min(restDistance(name, first), restDistance(name, family))
 				}
 				if strings.Contains(name, " ") && strings.Contains(shown, " ") {
@@ -154,9 +167,12 @@ func (s *simulation) lookupActor(ctx context.Context, o executionOrder, args []a
 				return best, err
 			}
 			if count == 1 {
-				best = exact
-				bestDistance = 0
-				continue
+				if position != 0 {
+					best = exact
+					bestDistance = 0
+					continue
+				}
+				matches, distance = []executor{exact}, 0
 			}
 			if distance > bestDistance {
 				continue
@@ -169,6 +185,12 @@ func (s *simulation) lookupActor(ctx context.Context, o executionOrder, args []a
 		for _, a := range matches {
 			if best.kind == 0 {
 				best = a
+				continue
+			}
+			if position == 0 {
+				if a.id < best.id {
+					best = a
+				}
 				continue
 			}
 			owner, err := s.restOwner(ctx, a)

@@ -85,13 +85,12 @@ type chatTalk struct {
 	missing, same, actorDead, targetDead bool
 	blocked                              int // Find_Main's own Ensure: 8190, 8204 or 8197
 	stop, unsupported                    string
-	find                                 chatFind
+	find                                 searchResult
 	elsewhere                            bool // Check_Same_Physical_Location failed
 	understood                           bool
 }
 
 var chatUnsupported = map[string][2]string{
-	"hidden":   {"CHAT cannot search for a target who may be hidden yet.", "CHAT kann noch nicht nach einem möglicherweise verborgenen Ziel suchen."},
 	"subarea":  {"CHAT cannot walk to a target elsewhere in the area yet.", "CHAT kann noch nicht zu einem Ziel an anderer Stelle des Gebiets gehen."},
 	"keywords": {"CHAT does not support keywords yet.", "CHAT unterstützt noch keine Stichworte."},
 	"trusted":  {"CHAT with characters of the same position or an information alliance is not supported yet.", "CHAT mit Charakteren derselben Position oder eines Informationsbündnisses wird noch nicht unterstützt."},
@@ -129,7 +128,13 @@ func (s *simulation) chat(ctx context.Context, o executionOrder, r orderResult, 
 	if err != nil {
 		return r, err
 	}
-	talk, err := s.chatAssess(ctx, actor, target)
+	prepared := r
+	over, days, dTime := preparationOver(&prepared, p.time, optionalFloat(args, 2, 1))
+	if !over {
+		prepared.status = 4
+		return prepared, s.reduceTime(ctx, []restMember{p}, dTime-days, p.time, prepared.status)
+	}
+	talk, err := s.chatAssess(ctx, actor, target, p, days)
 	if err != nil {
 		return r, err
 	}
@@ -162,13 +167,7 @@ func (s *simulation) chat(ctx context.Context, o executionOrder, r orderResult, 
 		text := chatUnsupported[talk.unsupported]
 		return feedback(text[0], text[1])
 	}
-	// Preparation_Days_Over (morg_player_order_execution:288).
-	over, days, dTime := preparationOver(&r, p.time, optionalFloat(args, 2, 1))
-	if !over {
-		r.status = 4
-		err = s.reduceTime(ctx, []restMember{p}, dTime-days, p.time, r.status)
-		return r, err
-	}
+	r = prepared
 	if err := s.restLink(ctx, o, &r, true); err != nil { // Get_Current_Orders_Report
 		return r, err
 	}
@@ -186,7 +185,7 @@ func (s *simulation) chat(ctx context.Context, o executionOrder, r orderResult, 
 
 // Ensure_Correct_Action_Parameters (mstd_character_actions_check:1164) with
 // Chat's parameters, then Check_Same_Physical_Location (:880).
-func (s *simulation) chatAssess(ctx context.Context, actor, target chatPerson) (chatTalk, error) {
+func (s *simulation) chatAssess(ctx context.Context, actor, target chatPerson, p restMember, days float64) (chatTalk, error) {
 	var t chatTalk
 	if !target.exists {
 		t.missing = true // Check_GOB_OK: GOB_Exists fails before any other test
@@ -224,12 +223,10 @@ func (s *simulation) chatAssess(ctx context.Context, actor, target chatPerson) (
 	if t.blocked > 0 {
 		return t, nil
 	}
-	if t.find, err = s.chatFindTarget(ctx, actor, target, actor.position); err != nil {
+	// CHAT never searches inside other places (mstd_character_actions_check:880).
+	f := search{simulation: s, actor: gameObject{kind: restCharacter, id: actor.id}, position: actor.position, people: []restMember{p}}
+	if t.find, err = f.resolve(ctx, gameObject{kind: restCharacter, id: target.id}, days); err != nil {
 		return t, err
-	}
-	if t.find.unsupported != "" {
-		t.unsupported = t.find.unsupported
-		return t, nil
 	}
 	if t.find.status != chatFindFound {
 		return t, nil
@@ -386,21 +383,9 @@ func (s *simulation) chatTalk(ctx context.Context, o executionOrder, r *orderRes
 		added = false
 		return 2, fail(1935, targetEn, targetDe)
 	}
-	if t.find.all {
-		*left = 0
-	} else {
-		*left -= 5. / 1440 // cd_TIME_FOR_NEARLY_TRIVIAL_CASES
-	}
-	if t.find.region {
-		err := s.chatSay(ctx, r.report, 9006, 2, []any{"the whole region"}, []any{"die ganze Gegend"})
-		if err != nil {
-			return 0, err
-		}
-	}
-	if t.find.status == chatFindFound {
-		// Find_Main evaluates CBool(v_found_entry) for a missing Variant before
-		// Save_Knowledge_Of_Location: Type mismatch, so nothing is saved (#105).
-		s.record(ctx, true, "msim_find: Find_Main", "Type mismatch")
+	*left = t.find.left
+	if err := t.find.finish(ctx, r.report, false); err != nil {
+		return 0, err
 	}
 	if t.find.status != chatFindFound || t.elsewhere {
 		return 2, fail(1935, targetEn, targetDe) // cl_TEXT_TARGET_NOT_FOUND

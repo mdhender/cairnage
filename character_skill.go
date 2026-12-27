@@ -498,3 +498,60 @@ func (s *simulation) weightedHindrance(ctx context.Context, zones [20]float64) (
 	}
 	return roundEven(total, 6), nil // gci_SNG_EXACT
 }
+
+type skillUser struct {
+	supplyPerson
+	equipment int
+	err       error
+}
+
+// Eff_Skill_Level uses physical encumbrance and worn armor only for
+// skills that do not ignore physical handicaps. Never cache levels: each
+// Skill_Utensil_Factor call may break a tool.
+func (x *skillUser) effective(ctx context.Context, id int) float64 {
+	if x.err != nil {
+		return 0
+	}
+	var ignore bool
+	err := x.db.QueryRowContext(ctx, `SELECT db_ignore_physical_handicap FROM tfix_skill WHERE id_skill=?`, id).Scan(&ignore)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0
+	}
+	if err != nil {
+		x.err = err
+		return 0
+	}
+	ability, err := x.currentAbleness(ctx, x.id, ignore, true)
+	if err != nil {
+		x.err = err
+		return 0
+	}
+	if !ignore {
+		enc, err := x.forageEncumbrance(ctx, x.id, x.equipment)
+		if err != nil {
+			x.err = err
+			return 0
+		}
+		hindrance, err := x.currentHindranceFactor(ctx, x.id, x.equipment)
+		if err != nil {
+			x.err = err
+			return 0
+		}
+		ability *= enc * hindrance
+	}
+	level, err := x.skillLevel(ctx, x.id, id)
+	if err != nil {
+		x.err = err
+		return 0
+	}
+	factor, rejected, err := x.skillUtensilFactor(ctx, x.id, id)
+	if err != nil {
+		x.err = err
+		return 0
+	}
+	if rejected {
+		x.record(ctx, true, "mstd_character: Eff_Skill_Level", "Breakable magical tools are unsupported")
+		return 0
+	}
+	return float64(float32(float64(float32(level*ability)) * factor))
+}

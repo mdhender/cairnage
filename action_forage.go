@@ -231,7 +231,7 @@ func (s *simulation) forage(ctx context.Context, f *forageRun, urgent, fields, l
 			if m.kind == restSoldier {
 				// Eff_Skill_Level_GOL adds skill once per unit but counts
 				// every soldier in the denominator (#142).
-				v, err := s.forageSoldierSkill(ctx, m, f.world)
+				v, err := s.soldierSkill(ctx, m, f.world, 13)
 				if err != nil {
 					return 0, err
 				}

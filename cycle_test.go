@@ -110,7 +110,8 @@ func TestOfflineTwoPositions(t *testing.T) {
  cf_physical_game,cf_ordering_game,dn_constitution) VALUES(24,'Scout',1,3,8,1,3,8,7,7,6);
  INSERT INTO tfix_terrain_type(id_terrain_type,ds_terrain_type_name,dn_sight_range) VALUES(1,'Meadow',30);
  UPDATE tkey_area SET fi_terrain_type=1,dn_current_weather=1;
- INSERT INTO tfix_travel_mode(id_travel_mode) VALUES(1);
+ INSERT INTO tfix_travel_mode(id_travel_mode) VALUES(0),(1);
+ INSERT INTO tkey_group(id_group,fi_map) VALUES(0,1);
  INSERT INTO trel_race_travel_speed VALUES(1,1,6);`)
 	var source string
 	if err := s.db.QueryRow(`SELECT file FROM pragma_database_list WHERE name='main'`).Scan(&source); err != nil {

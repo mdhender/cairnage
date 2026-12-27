@@ -11,7 +11,8 @@ import (
 
 // Record_Area_Traversed and Record_Area_Data_Modify (msim_movement:5079).
 // Even on dry land two failed charting rolls can invent roads or rivers.
-func (s *simulation) walkExplored(ctx context.Context, report int, walker supplyPerson, a walkingArea, world int) error {
+// chart is the walker's effective charting skill.
+func (s *simulation) walkExplored(ctx context.Context, report int, chart float64, a walkingArea, world int) error {
 	var known, landing, navigable bool
 	err := s.db.QueryRowContext(ctx, `SELECT db_landing_possible,db_river_navigable,EXISTS(SELECT 1 FROM tdta_report_area_explored
  WHERE fi_report=?1 AND fi_area_map=?2 AND fi_area_x_coord=?3 AND fi_area_y_coord=?4)
@@ -19,7 +20,6 @@ func (s *simulation) walkExplored(ctx context.Context, report int, walker supply
 	if err != nil || known {
 		return err
 	}
-	chart := walker.skill(ctx, 7)
 	var roads, entries, exits, sides, fords, coast int
 	if s.chartFailures(chart, 1) == 2 {
 		roads = s.random.IntN(256)

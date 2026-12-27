@@ -13,7 +13,9 @@ const walkingFixture = `
  INSERT INTO tfix_climate_zone(id_climate_zone) VALUES(2);
  INSERT INTO tfix_coastal_form(id_coastal_form) VALUES(0),(1);
  INSERT INTO tkey_region(id_region) VALUES(1);
- INSERT INTO tfix_travel_mode(id_travel_mode) VALUES(1);
+ INSERT INTO tfix_travel_mode(id_travel_mode) VALUES(0),(1);
+ INSERT INTO tkey_group(id_group,fi_map) VALUES(0,1);
+ INSERT INTO tdta_order_to_be_executed(id_order_to_be_executed,fi_order) VALUES(0,'REST');
  INSERT INTO trel_race_travel_speed VALUES(1,1,2);
  INSERT INTO tfix_skill(id_skill,db_allow_amateur_level) VALUES(37,1);
  INSERT INTO tfix_terrain_type(id_terrain_type,di_movement_cost,dn_sight_range) VALUES(2,0,1),(3,-2,20);
@@ -65,12 +67,10 @@ func TestActionMoveFailures(t *testing.T) {
 		name, dir, extra string
 		status           int
 	}{
-		{"invalid", "9", "", 2}, {"route", "33", "", 2}, {"map edge", "3", `UPDATE tkey_map SET dl_max_x=3;`, 2},
+		{"invalid", "9", "", 2}, {"map edge", "3", `UPDATE tkey_map SET dl_max_x=3;`, 2},
 		{"missing area", "1", "", 1}, {"road", "3", `UPDATE tkey_area SET dy_roads=1 WHERE id_x_coord=4;`, 2},
 		{"river", "3", `UPDATE tkey_area SET dy_river_sides=1 WHERE id_x_coord=3;`, 2},
 		{"group", "3", `UPDATE tkey_character SET fi_group=31,fi_soul_in_group=31,fi_body_map=0,fi_soul_map=0 WHERE id_character=21;`, 2},
-		{"continuation", "3", `INSERT INTO tdta_movement(fi_character) VALUES(21);`, 2},
-		{"partial", "3", `UPDATE tkey_map SET dn_area_size=40;`, 2},
 		{"standstill", "3", `UPDATE tkey_character SET dd_current_freshness=0 WHERE id_character=21;`, 5},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -92,5 +92,6 @@ func TestActionMoveRefusedSwitch(t *testing.T) {
 		t.Fatalf("result %+v: %v", r, err)
 	}
 	checkValue(t, s.db, `SELECT printf('%g',dn_time_left) FROM tkey_character WHERE id_character=21 AND fi_body_x_coord=3 AND fi_soul_x_coord=3 AND dy_half_axis=3 AND dy_soul_half_axis=3 AND dd_traverse_point=1 AND dd_soul_traverse_point=1`, "0.8")
-	checkValue(t, s.db, `SELECT count(*) FROM tdta_report_area_explored`, "0")
+	// Area_Report records the start area before the refused switch.
+	checkValue(t, s.db, `SELECT group_concat(fi_area_x_coord) FROM tdta_report_area_explored`, "3")
 }

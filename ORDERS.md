@@ -1,8 +1,8 @@
 # Offline orders
 
 The February 2008 `tfix_order` catalog has 97 entries.
-Cairnage 0.20.0-alpha handles 23 actions, recognizes six control entries and strips comments.
-The other 67 entries are unavailable.
+Cairnage 0.21.0-alpha handles 27 actions, recognizes six control entries and strips comments.
+The other 63 entries are unavailable.
 This is a limited offline rehearsal, not a general-purpose turn processor.
 
 ## Move files
@@ -26,6 +26,10 @@ An accepted order can still fail when the engine checks the actor or location.
 | `MOVT`      | `bewege_zu`             | `move_to("c#24", "18/17")` | Travel in a straight line to coordinates (`x/y` or `map/x/y`) or to your own character, group or soldier unit, using the same options as `MOV`. Already there: no time is used. Settlements, buildings, dungeons, estates and other positions' objects are not supported as targets. |
 | `ENTH`      | `betrete_Stadt`         | `enter_habitation("g#31", "Porta")` | Enter a settlement from the surrounding area, as a character or group. A bug in the original makes every attempt fail after the location and status checks, with no time used and no movement ([#95](https://github.com/mdhender/cairnage/issues/95)). The options are accepted but have no effect. |
 | `EXIH`      | `verlasse_Stadt`        | `exit_habitation("g#31")` | Leave the current settlement. Same limitation as `ENTH` ([#95](https://github.com/mdhender/cairnage/issues/95), [#96](https://github.com/mdhender/cairnage/issues/96)). |
+| `ENTB`      | `betrete_Gebäude`       | `enter_building("c#21", "b#7")` | Enter an owned or allied building or public lodging. Other public buildings offer a visit without moving the visitor inside. A failed search or refusal can cost time. |
+| `EXIB`      | `verlasse_Gebäude`      | `exit_building("c#21")` | Leave for the surrounding area or settlement. Supply a building as the second argument to leave only that building. Estate exits can fail after charging time ([#155](https://github.com/mdhender/cairnage/issues/155)). |
+| `VBUI`      | `besuche_Gebäude`       | `visit_building("c#21", "b#7")` | Direct visits fail the original location check before any service or fee ([#95](https://github.com/mdhender/cairnage/issues/95)). Use `ENTB` for public services. |
+| `VTAV`      | `besuche_Tavernen`      | `visit_taverns("c#24", , 0.25, 1, 0, 2)` | Visit local taverns for a quarter day with urgency and listen for rumors up to significance 2. Leave the tavern blank. A named tavern fails, and the spending limit is ignored even when zero ([#153](https://github.com/mdhender/cairnage/issues/153)). |
 | `CGRP`      | `erschaffe_Gruppe`      | `create_group("c#21", "Scouts")` | Found a group at the character's location, with a generated name if none is given. If the character stands directly there, they become its leader. The report shows a stray `<#4+ID>` ([#99](https://github.com/mdhender/cairnage/issues/99)). Explicit locations, names over 70 characters and spots away from the area center are not supported ([#103](https://github.com/mdhender/cairnage/issues/103)). |
 | `JOGR`      | `trete_Gruppe_bei`      | `join_group("c#21", "g#31")` | Join a group at the same place, by name or ID. A group of another position accepts you only if you are military allies or it allows transfers. The optional leader flag works only if the group has no other leader. Hidden groups, other parts of the area, fleets and spirit space are not supported ([#103](https://github.com/mdhender/cairnage/issues/103)). |
 | `LEGR`      | `verlasse_Gruppe`       | `leave_group("c#21")` | Leave the current group, or the named one, and stay where it is. A departing leader hands on the leadership; the last one out leaves an empty group. The original's loyalty check never runs ([#97](https://github.com/mdhender/cairnage/issues/97)). |
@@ -52,7 +56,7 @@ Some classes normally attempt criminal work even without the illegal flag.
 `SD` changes the default day with `set_date(1)`.
 `IF`, `ORSU` and `THEN` support a condition such as `if order_successful("walk") then rest("c#24")` referring to a line labeled `walk: move("c#24", "3")`.
 The first quoted non-date argument starts the runtime arguments.
-Before it, actions take optional date offset and retry count; REST and ODDJ also take a repeat count.
+Before it, actions take optional date offset and retry count; REST, ODDJ, VBUI and VTAV also take a repeat count.
 Each action costs one line per scheduled execution in the recovered catalog.
 Game 10 charges 0.1 lines per syntax error.
 
@@ -113,7 +117,20 @@ Currents, day-only travel, separated souls, mutations, scouting or charting uten
 An unfinished journey continues automatically.
 Check the group's location in **Your world** on later days because the original leaves continuation messages in the first day's report ([#118](https://github.com/mdhender/cairnage/issues/118)).
 
+## Buildings and local services
+
+Use a solo character for `ENTB` and `VTAV`. The original can reject a group with direct character members as enslaved even when everyone is free ([#40](https://github.com/mdhender/cairnage/issues/40)).
+Public services check the building's condition, room size, carried items and local attitudes. A visit can provide rest, treatment or information. The fee limits the affordable stay in half-day increments, but the original never collects it ([#159](https://github.com/mdhender/cairnage/issues/159)).
+
+`visit_taverns("c#24")` requests one day in a settlement with at least 100 inhabitants and adequate food and luxury goods. Visitors spend their own coins first. The group covers shortfalls and soldiers, although the affordability check reads group 12's balance ([#153](https://github.com/mdhender/cairnage/issues/153)).
+Omit the final significance argument to skip rumors. A positive value reserves 40% of the visit for listening. Visitors can meet residents, learn rumors, gamble or wake up with a hangover.
+Reports omit pictures and condense descriptions. Online sites, magical services, dungeon adventures, combat, robbery, quests and private story exchanges remain unavailable.
+
 ## Rehearsal and restart
+
+`go test . -run '^TestOfflineVisits$' -count=1` starts one character outdoors and another already in town.
+The first enters and leaves public lodging and tries a direct visit. The second pays for a tavern visit.
+The test reopens the database and checks both locations, the orders, payment, private reports and integrity. Neither character crosses a settlement boundary.
 
 `go test . -run '^TestOfflineDiscovery$' -count=1` starts two positions in the same settlement.
 One finds a hidden building and examines a ruby. Only that player receives the results.
@@ -141,7 +158,7 @@ After the first report, a move on day 231 can delay that player's next report un
 
 | Family | Codes |
 | --- | --- |
-| [Travel and access](https://github.com/mdhender/cairnage/issues/78) | ENTB EXDU EXIB EXID VBUI VTAV |
+| [Travel and access](https://github.com/mdhender/cairnage/issues/78) | EXDU EXID |
 | [Groups and units](https://github.com/mdhender/cairnage/issues/79) | ADTY APLD CALL COSO DGRP DISM HIRE RDTY SEFG SPSO SWPG TRSO |
 | [Encounters](https://github.com/mdhender/cairnage/issues/82) | ARR ASS ATK BFR BRB CAPT CONV CWAR ESC FREE KIDN PLND RSC SEDC SPY STEL STRP TACT THRT |
 | [Magic, pending spell guards](https://github.com/mdhender/cairnage/issues/4) | CAIS CASP |

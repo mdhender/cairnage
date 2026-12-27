@@ -195,7 +195,8 @@ func (s *simulation) compileLine(ctx context.Context, m *playerMove, c catalog, 
 	}
 	// GOB_by_Name validates an explicit target prefix against the catalog
 	// during compilation, leaving the type check to the action.
-	if (d.code == "FIND" || d.code == "EXAB" || d.code == "EXAH") && len(args) > o.runtime+1 {
+	checkTarget := d.code == "FIND" || d.code == "EXAB" || d.code == "EXAH" || d.code == "VBUI" || d.code == "VTAV" || d.code == "ENTB" || d.code == "EXIB" && len(args) == o.runtime+2
+	if checkTarget && len(args) > o.runtime+1 {
 		if prefix, _, ok := strings.Cut(args[o.runtime+1].text, "#"); ok && strings.TrimSpace(prefix) != "" {
 			var valid bool
 			err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM tfix_game_object WHERE id_game_object BETWEEN 1 AND 39 AND (ds_input_letters=?1 OR (?2 AND ds_input_letters_german=?1)))`, strings.TrimSpace(prefix), m.german).Scan(&valid)

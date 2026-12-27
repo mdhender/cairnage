@@ -111,10 +111,12 @@ CGO_ENABLED=0 go run ./cmd/migrate -game10 -bakdump .amp/in/bakdump cairnage.db 
 ```
 
 The importer adds 11 positions, 11 synthetic accounts, 11 synthetic addresses and 21 report-format links (802,092 rows total).
-Position 11 remains inactive. Game 1 and the two empty Game 10 slots are excluded.
+Position 11 remains inactive.
+Game 1 and the two empty Game 10 slots are excluded.
 The day 51 backup supplies only position IDs, main characters, active flags and format links.
 Players start in free mode on day 225 with zero turn, move and report counters and pickup instead of email.
-The test credentials are predictable. Keep the file offline and private: the other stores still contain historical data.
+The test credentials are predictable.
+Keep the file offline and private: the other stores still contain historical data.
 
 The ownership check follows two levels of character control from `msim_day_end.txt:3005–3028`.
 It confirms all 37 cached assignments and finds one additional character for position 5.

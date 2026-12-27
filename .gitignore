@@ -14,7 +14,6 @@
 /.vscode
 /.zed
 .amp/portals/*
-Thumbs.db
 
 # executables that agents might drop in the root
 /migrate

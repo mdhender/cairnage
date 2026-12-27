@@ -121,3 +121,34 @@ Keep the file offline and private: the other stores still contain historical dat
 The ownership check follows two levels of character control from `msim_day_end.txt:3005–3028`.
 It confirms all 37 cached assignments and finds one additional character for position 5.
 It leaves the imported cache unchanged.
+
+## Build the Game 10 starting world
+
+`cmd/clean` turns the Game 10 snapshot into a world without positions for seeding.
+It reads the snapshot read-only, refuses to replace its output and produces the same file on every run.
+
+```sh
+CGO_ENABLED=0 go run ./cmd/clean -source cairnage.db -out games/perditia/start.db
+```
+
+`cairnage.CleanWorld` applies the plan approved in Phase 5 Batch 1, with foreign keys and triggers enabled.
+
+- It removes the 11 positions, their accounts and the 34 player-created characters they control, following #15 to any depth.
+  The 10 groups those characters lead and the 8 soldier units they raised go too.
+- Removal takes every row the triggers attach to these objects, plus training results, which have no trigger.
+  It deletes the 43 texts and 68 equipment sets that only removed characters used.
+  Shared texts, prototype deeds and scenario rumors stay, though removed characters had committed or known them.
+- Scenario characters 93007, 93012 and 93018 become independent residents.
+  Character 93032 stays as the independent lord of estate 92113 with its two garrison units.
+  His travel group is on map 1, outside Perditia ([#174](https://github.com/mdhender/cairnage/issues/174)).
+- Survivors in removed groups move to the group's location through `Remove_Character_From_Group`.
+  The four settlement buildings that removed characters owned lose their owner.
+- It clears mail, reports, setup submissions and download history, scratch tables and run logs in 67 tables.
+  Report 0 is a sentinel and stays, as does Game 1 report 643, which Game 1's game master task still names.
+- It clears the Game 10 global message in the game row and its setup copy.
+- It recalculates cached ownership with the day-end routines and checks that no reference reaches a removed object.
+  Two Game 1 settlement caches stay stale (#43).
+
+The clean world keeps all 900 areas, 10 settlements and markets, 32 trade routes, 416 estates, roads, rivers and population.
+It runs days without warnings.
+Without positions, `Effects_Of_Supply` feeds no one, so markets and fertility change only on production days.

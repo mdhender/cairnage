@@ -7,8 +7,8 @@ Don't build a service or a UI.
 
 ## World
 
-Start from a copy of the imported Game 10 world in `cairnage.db`, and use the Perdita map.
-First confirm that Perdita is in the map tables and list every table that refers to it or to the historical positions.
+Start from a copy of the imported Game 10 world in `cairnage.db`, and use the Perditia map.
+First confirm that Perditia is in the map tables and list every table that refers to it or to the historical positions.
 Show me that list before you delete anything.
 Then remove the historical positions and their characters, groups, units, report history, deeds and location knowledge.
 Hand any owned estates, residences or followers to the game master or delete them, following the ownership rules from #15.

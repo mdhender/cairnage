@@ -1,8 +1,8 @@
 # Offline orders
 
 The February 2008 `tfix_order` catalog has 97 entries.
-Cairnage 0.21.0-alpha handles 27 actions, recognizes six control entries and strips comments.
-The other 63 entries are unavailable.
+Cairnage 0.22.0-alpha handles 32 actions, recognizes six control entries and strips comments.
+The other 58 entries are unavailable.
 This is a limited offline rehearsal, not a general-purpose turn processor.
 
 ## Move files
@@ -31,7 +31,12 @@ An accepted order can still fail when the engine checks the actor or location.
 | `VBUI`      | `besuche_Gebäude`       | `visit_building("c#21", "b#7")` | Direct visits fail the original location check before any service or fee ([#95](https://github.com/mdhender/cairnage/issues/95)). Use `ENTB` for public services. |
 | `VTAV`      | `besuche_Tavernen`      | `visit_taverns("c#24", , 0.25, 1, 0, 2)` | Visit local taverns for a quarter day with urgency and listen for rumors up to significance 2. Leave the tavern blank. A named tavern fails, and the spending limit is ignored even when zero ([#153](https://github.com/mdhender/cairnage/issues/153)). |
 | `CGRP`      | `erschaffe_Gruppe`      | `create_group("c#21", "Scouts")` | Found a group at the character's location, with a generated name if none is given. If the character stands directly there, they become its leader. The report shows a stray `<#4+ID>` ([#99](https://github.com/mdhender/cairnage/issues/99)). Explicit locations, names over 70 characters and spots away from the area center are not supported ([#103](https://github.com/mdhender/cairnage/issues/103)). |
-| `JOGR`      | `trete_Gruppe_bei`      | `join_group("c#21", "g#31")` | Join a group at the same place, by name or ID. A group of another position accepts you only if you are military allies or it allows transfers. The optional leader flag works only if the group has no other leader. Hidden groups, other parts of the area, fleets and spirit space are not supported ([#103](https://github.com/mdhender/cairnage/issues/103)). |
+| `HIRE`      | `heuer_an`              | `hire("c#21", "c#24", 1, 1, 60)` | Offer an existing character 60 per month. After the target come preparation days, urgency and monthly pay. Give a positive amount. A gift can cost money even on refusal. |
+| `DISM`      | `entlasse`              | `dismiss("c#21", "c#24", 0)` | Release a direct follower at the same place without waiting a day to prepare. Group membership, loyalty and the wage record remain. |
+| `JOGR`      | `trete_Gruppe_bei`      | `join_group("c#21", "g#31")` | Join a group at the same place, by name or ID. A group of another position accepts you only if you are military allies or it allows transfers. Add `, 0, 1` for a nonurgent bid to lead. Joining can succeed even if the bid fails. Hidden groups, other parts of the area, fleets and spirit space are not supported ([#103](https://github.com/mdhender/cairnage/issues/103)). |
+| `APLD`      | `bestimme_Anführer`     | `appoint_leader("g#31", "c#24", 0)` | Propose a new leader. The last argument sets urgency. The incumbent can refuse or quit, and the group can vote to keep even a departed leader ([#162](https://github.com/mdhender/cairnage/issues/162)). |
+| `SWPG`      | `wechsle_Obergruppe`    | `switch_parent_group("g#34", "g#31")` | Attach a top-level group to a parent. Allow more than ten work minutes per direct character or soldier. A group already under a parent cannot switch again. |
+| `DGRP`      | `löse_Gruppe_auf`       | `dissolve_group("g#34")` | Dissolve an empty group you still command. People, soldiers or direct stores prevent dissolution. Empty subgroups and their stores disappear too ([#166](https://github.com/mdhender/cairnage/issues/166)). |
 | `LEGR`      | `verlasse_Gruppe`       | `leave_group("c#21")` | Leave the current group, or the named one, and stay where it is. A departing leader hands on the leadership; the last one out leaves an empty group. The original's loyalty check never runs ([#97](https://github.com/mdhender/cairnage/issues/97)). |
 | `FOR`       | `sammle_Nahrung`        | `forage("g#31", 1)` | A character or group outside settlements, buildings and dungeons hunts for the given days. Soldiers in the group and its direct subgroups participate. Followers may refuse. Optional flags: urgent, fields, legal game only. Yield depends on skill, fertility, timber, season and wilderness. Each hunt lowers fertility. Direct soldier orders, water, large fields and magic tools are not supported. |
 | `TRIT`      | `übergebe_Gegenstand`   | `transfer_item("g#31", "c#21", 0, 1, "horse")` | Transfer between your characters and groups at the same place. After the urgent flag, give amount and item pairs. A negative amount gives that fraction of the holding. The search costs five minutes. The engine checks for ten minutes per item type without deducting them ([#121](https://github.com/mdhender/cairnage/issues/121)). Loyalty can prevent a transfer. Repeated items and continuous spell effects are unsupported. |
@@ -82,6 +87,24 @@ A set lists selected gear, so check that the character actually carries it.
 Follow with `move("g#31", "3")`.
 After arrival outdoors, use `forage("g#31", 1)` in the next move and check group stores again.
 
+## Recruit and reorganize
+
+Choose an independent character at your location.
+`HIRE` can take the whole day.
+Check the next report for control before issuing `join_group("c#24", "g#31")`.
+Hiring pays an advance from available funds without moving the recruit.
+A partial success can leave the character independent.
+An omitted offer fails.
+An already controlled target or a zero offer can trigger a handled error ([#163](https://github.com/mdhender/cairnage/issues/163)).
+Generating a new recruit by class, recruiting someone with followers, walking to another subarea and retaliation by rumor, arrest or combat are unsupported.
+
+Check the leader after `APLD`.
+Command follows the new leader's position, even if the nominee is outside the party.
+Use `SWPG` only with a nearby, unrelated group you control.
+The original checks neither distance nor consent and can create a parent cycle ([#164](https://github.com/mdhender/cairnage/issues/164), [#102](https://github.com/mdhender/cairnage/issues/102)).
+Before `DGRP`, transfer stores out of every subgroup.
+Cairnage rejects deletion involving separated bodies left behind, people in deeper subgroups or a dungeon cache.
+
 ## Traveling as a party
 
 Use `move("g#31", "33")` to travel two areas east or `move_to("g#31", "18/17")` to head for coordinates.
@@ -119,21 +142,35 @@ Check the group's location in **Your world** on later days because the original 
 
 ## Buildings and local services
 
-Use a solo character for `ENTB` and `VTAV`. The original can reject a group with direct character members as enslaved even when everyone is free ([#40](https://github.com/mdhender/cairnage/issues/40)).
-Public services check the building's condition, room size, carried items and local attitudes. A visit can provide rest, treatment or information. The fee limits the affordable stay in half-day increments, but the original never collects it ([#159](https://github.com/mdhender/cairnage/issues/159)).
+Use a solo character for `ENTB` and `VTAV`.
+The original can reject a group with direct character members as enslaved even when everyone is free ([#40](https://github.com/mdhender/cairnage/issues/40)).
+Public services check the building's condition, room size, carried items and local attitudes.
+A visit can provide rest, treatment or information.
+The fee limits the affordable stay in half-day increments, but the original never collects it ([#159](https://github.com/mdhender/cairnage/issues/159)).
 
-`visit_taverns("c#24")` requests one day in a settlement with at least 100 inhabitants and adequate food and luxury goods. Visitors spend their own coins first. The group covers shortfalls and soldiers, although the affordability check reads group 12's balance ([#153](https://github.com/mdhender/cairnage/issues/153)).
-Omit the final significance argument to skip rumors. A positive value reserves 40% of the visit for listening. Visitors can meet residents, learn rumors, gamble or wake up with a hangover.
-Reports omit pictures and condense descriptions. Online sites, magical services, dungeon adventures, combat, robbery, quests and private story exchanges remain unavailable.
+`visit_taverns("c#24")` requests one day in a settlement with at least 100 inhabitants and adequate food and luxury goods.
+Visitors spend their own coins first.
+The group covers shortfalls and soldiers, although the affordability check reads group 12's balance ([#153](https://github.com/mdhender/cairnage/issues/153)).
+Omit the final significance argument to skip rumors.
+A positive value reserves 40% of the visit for listening.
+Visitors can meet residents, learn rumors, gamble or wake up with a hangover.
+Reports omit pictures and condense descriptions.
+Online sites, magical services, dungeon adventures, combat, robbery, quests and private story exchanges remain unavailable.
 
 ## Rehearsal and restart
 
+`go test . -run '^TestOfflineSubgroups$' -count=1` attaches one party and dissolves another.
+It verifies that a second position cannot dissolve the first party, then checks the saved groups, private reports and database integrity after restart.
+
 `go test . -run '^TestOfflineVisits$' -count=1` starts one character outdoors and another already in town.
-The first enters and leaves public lodging and tries a direct visit. The second pays for a tavern visit.
-The test reopens the database and checks both locations, the orders, payment, private reports and integrity. Neither character crosses a settlement boundary.
+The first enters and leaves public lodging and tries a direct visit.
+The second pays for a tavern visit.
+The test reopens the database and checks both locations, the orders, payment, private reports and integrity.
+Neither character crosses a settlement boundary.
 
 `go test . -run '^TestOfflineDiscovery$' -count=1` starts two positions in the same settlement.
-One finds a hidden building and examines a ruby. Only that player receives the results.
+One finds a hidden building and examines a ruby.
+Only that player receives the results.
 After restart the completed orders remain, but `FIND` saves no new location knowledge ([#105](https://github.com/mdhender/cairnage/issues/105)).
 `CHAT` runs its own search without looking inside other places.
 Searches and examinations do not support breakable magical tools.
@@ -159,7 +196,7 @@ After the first report, a move on day 231 can delay that player's next report un
 | Family | Codes |
 | --- | --- |
 | [Travel and access](https://github.com/mdhender/cairnage/issues/78) | EXDU EXID |
-| [Groups and units](https://github.com/mdhender/cairnage/issues/79) | ADTY APLD CALL COSO DGRP DISM HIRE RDTY SEFG SPSO SWPG TRSO |
+| [Groups and units](https://github.com/mdhender/cairnage/issues/79) | ADTY CALL COSO RDTY SEFG SPSO TRSO |
 | [Encounters](https://github.com/mdhender/cairnage/issues/82) | ARR ASS ATK BFR BRB CAPT CONV CWAR ESC FREE KIDN PLND RSC SEDC SPY STEL STRP TACT THRT |
 | [Magic, pending spell guards](https://github.com/mdhender/cairnage/issues/4) | CAIS CASP |
 | Knowledge, quests and training | CLRW QUQU RVKN TEAC TRN TRWO |

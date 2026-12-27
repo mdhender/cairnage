@@ -187,7 +187,7 @@ func TestActionGroupJoinFailures(t *testing.T) {
 		{"hidden", `UPDATE tkey_group SET dn_applying_stealth=1 WHERE id_group=33;`, `myr_JOin_GRoup('c#24','Lanterns')`, "1.0000000", "Searching for a hidden group (not supported yet)", 2},
 		{"hospital", `UPDATE tkey_character SET db_hospitalized=1 WHERE id_character=24;`, `myr_JOin_GRoup('c#24','Lamps')`, "1.0000000", "Mara is hospitalized.\nMara could not find the group.", 2},
 		{"imprisoned", `UPDATE tkey_character SET db_imprisoned=1 WHERE id_character=24;`, `myr_JOin_GRoup('c#24','Lamps')`, "1.0000000", "Mara is imprisoned.", 2},
-		{"leader", "", `myr_JOin_GRoup('c#24','Lamps',0,1)`, "1.0000000", "Joining as leader of a group with another leader (not supported yet)", 2},
+		{"leader consent", "", `myr_JOin_GRoup('c#24','Lanterns',0,1)`, find, "%does not allow any character transfers.", 5},
 		{"time", `UPDATE tkey_character SET dn_time_left=.005 WHERE id_character=24;`, `myr_JOin_GRoup('c#24','Lamps')`, "0.0000000", "%Mara had no time to decide, whether he should join a new group or not.", 5},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

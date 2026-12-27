@@ -236,21 +236,27 @@ func (s *simulation) groupRelocate(ctx context.Context, character int, target ga
 
 // Update_Leader_Bonus (mstd_character:9195).
 func (s *simulation) groupLeaderBonus(ctx context.Context, group int) error {
+	_, err := s.groupLeaderBonusChange(ctx, group)
+	return err
+}
+
+func (s *simulation) groupLeaderBonusChange(ctx context.Context, group int) (float64, error) {
 	var leader int
-	err := s.db.QueryRowContext(ctx, `SELECT coalesce(fi_leading_character,0) FROM tkey_group WHERE id_group=?`, group).Scan(&leader)
+	var previous float64
+	err := s.db.QueryRowContext(ctx, `SELECT coalesce(fi_leading_character,0),coalesce(dd_leader_bonus_to_morale,0) FROM tkey_group WHERE id_group=?`, group).Scan(&leader, &previous)
 	if errors.Is(err, sql.ErrNoRows) {
 		s.record(ctx, true, "mstd_organizational_actions: Update_Leader_Bonus", " group id does not exist")
-		return nil
+		return 0, nil
 	}
 	if err != nil {
-		return err
+		return 0, err
 	}
 	leadership, err := s.groupLeadership(ctx, leader)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	_, err = s.db.ExecContext(ctx, `UPDATE tkey_group SET dd_morale=dd_morale-dd_leader_bonus_to_morale+?1-1,dd_leader_bonus_to_morale=?1-1 WHERE id_group=?2`, leadership, group)
-	return err
+	return leadership - 1 - previous, err
 }
 
 // Eff_Skill_Level(leader, gci_SKILL_LEADERSHIP_ORATORY) (mstd_character:2113).

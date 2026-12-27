@@ -12,7 +12,7 @@ import (
 
 // Relocate_GObject_with_Text and Free_to_Relocate (mstd_game_object:
 // 2678,3087). A group carries its members by moving only its own row.
-func (s *simulation) buildingRelocate(ctx context.Context, o executionOrder, r *orderResult, people []restMember, target gameObject) (bool, error) {
+func (s *simulation) relocateWithText(ctx context.Context, o executionOrder, r *orderResult, people []restMember, target gameObject) (bool, error) {
 	var en, de string
 	var size, blocked int
 	for _, p := range people {
@@ -92,12 +92,24 @@ func (s *simulation) buildingRelocate(ctx context.Context, o executionOrder, r *
 	}
 	// Relocate_GOB_Kernel: neither actor accepts estates. The location
 	// constraint rejects rs.Update after the illegal target warning (#155).
-	if target.kind != gobArea && target.kind != gobHabitation && target.kind != gobBuilding {
+	if target.kind != gobArea && target.kind != gobHabitation && target.kind != gobBuilding && !(target.kind == restGroup && r.actor.kind == restGroup && target.id > 0) {
 		s.record(ctx, true, "mstd_game_object: Relocate_GOB_Kernel", fmt.Sprintf("Illegal location type %d", target.kind))
 		return false, nil
 	}
 	if r.actor.kind == restGroup {
-		_, err := s.db.ExecContext(ctx, `UPDATE tkey_group SET fi_parent_group=0,fi_dungeon=0,fi_dungeon_level=0,fi_building=iif(?1=5,?2,0),
+		// The kernel sets True before rs.Update. A rejected parent write
+		// warns but leaves that result intact (#164).
+		if target.kind == restGroup {
+			var valid bool
+			if err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM tkey_group WHERE id_group=? AND id_group<>?)`, target.id, r.actor.id).Scan(&valid); err != nil {
+				return false, err
+			}
+			if !valid {
+				s.record(ctx, true, "mstd_game_object: Relocate_GOB_Kernel", "Invalid parent group")
+				return true, nil
+			}
+		}
+		_, err := s.db.ExecContext(ctx, `UPDATE tkey_group SET fi_parent_group=iif(?1=12,?2,0),fi_dungeon=0,fi_dungeon_level=0,fi_building=iif(?1=5,?2,0),
  fi_habitation=iif(?1=13,?2,0),fi_map=iif(?1=4,?2,0),fi_x_coord=iif(?1=4,?3,0),fi_y_coord=iif(?1=4,?4,0),
  dy_move_direction=1,dy_half_axis=1,dd_traverse_point=0,db_is_fleet=0 WHERE id_group=?5`, target.kind, target.id, target.id2, target.id3, r.actor.id)
 		return err == nil, err

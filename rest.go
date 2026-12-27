@@ -195,7 +195,11 @@ func (s *simulation) compileLine(ctx context.Context, m *playerMove, c catalog, 
 	}
 	// GOB_by_Name validates an explicit target prefix against the catalog
 	// during compilation, leaving the type check to the action.
-	checkTarget := d.code == "FIND" || d.code == "EXAB" || d.code == "EXAH" || d.code == "VBUI" || d.code == "VTAV" || d.code == "ENTB" || d.code == "EXIB" && len(args) == o.runtime+2
+	checkTarget := d.code == "EXIB" && len(args) == o.runtime+2
+	switch d.code {
+	case "FIND", "EXAB", "EXAH", "VBUI", "VTAV", "ENTB", "HIRE", "DISM", "SWPG", "APLD":
+		checkTarget = true
+	}
 	if checkTarget && len(args) > o.runtime+1 {
 		if prefix, _, ok := strings.Cut(args[o.runtime+1].text, "#"); ok && strings.TrimSpace(prefix) != "" {
 			var valid bool

@@ -76,10 +76,13 @@ func (s *simulation) bastardsAcceptable(ctx context.Context, people int) (accept
 	return ok.Bool, err == nil && ok.Valid
 }
 
-// Dislike_Level from one character to another (mstd_game_object:3958) with
-// b_first_impression_only. An error leaves the partial sum unscaled, as the
-// error handler returns it.
 func (s *simulation) dislikeCharacter(ctx context.Context, feeling, target int) float64 {
+	return s.characterDislikeLevel(ctx, feeling, target, true)
+}
+
+// Dislike_Level (mstd_game_object:3958). An error leaves the partial sum
+// unscaled, as the error handler returns it.
+func (s *simulation) characterDislikeLevel(ctx context.Context, feeling, target int, firstImpression bool) float64 {
 	if feeling == target {
 		s.record(ctx, true, "mstd_special_type: Dislike_Level", fmt.Sprintf("Feeling character and target character #%d are the same person", feeling))
 		return -6 // cn_DISLIKE_LEVEL_SELF
@@ -192,12 +195,39 @@ func (s *simulation) dislikeCharacter(ctx context.Context, feeling, target int) 
 		}
 		beauty := min(b.beauty-average, 1.5) // cn_DISLIKE_LEVEL_MAX_BEAUTY_BONUS
 		if a.sex == 1 && b.sex == 2 || a.sex == 2 && b.sex == 1 {
+			if !firstImpression {
+				beauty = (beauty + b.charisma - 3) / 2
+			}
 			d += -1 - beauty
-		} else {
+		} else if firstImpression {
 			d -= beauty * .333
+		} else {
+			d -= b.charisma - 3
 		}
 	} else {
 		d += .8 * s.dislikeRace(ctx, a.race, b.race)
+	}
+	if !firstImpression {
+		var same bool
+		var category, other int
+		err := s.db.QueryRowContext(ctx, `SELECT coalesce(a.fi_character_class=b.fi_character_class,0),coalesce(x.fi_profession_category,0),coalesce(y.fi_profession_category,0)
+ FROM tkey_character a JOIN tkey_character b ON b.id_character=?2 LEFT JOIN tfix_character_class x ON x.id_character_class=a.fi_character_class
+ LEFT JOIN tfix_character_class y ON y.id_character_class=b.fi_character_class WHERE a.id_character=?1`, feeling, target).Scan(&same, &category, &other)
+		if err != nil {
+			s.record(ctx, true, dislikeProc, err.Error())
+			return d
+		}
+		switch {
+		case same:
+			d--
+		case category > 0:
+			d -= .5 // The source compares the category with itself (#165).
+		case other == 4:
+			d += 1.25
+		case other == 1:
+			d += .5
+		}
+		d -= s.traitValue(ctx, target, 16) - 3
 	}
 	d -= s.traitValue(ctx, feeling, 16) - 3 // gci_TRAIT_ARROGANT
 	return calcDislike(d)

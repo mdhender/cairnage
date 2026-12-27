@@ -183,7 +183,7 @@ func (s *simulation) groupCreateOrder(ctx context.Context, o executionOrder, r o
 	if !joins {
 		return g.finish(ctx, 7)
 	}
-	status, rejected, err := g.join(ctx, id, true)
+	status, rejected, err := g.join(ctx, id, true, false)
 	if err != nil {
 		return *g.r, err
 	}
@@ -208,17 +208,17 @@ func (s *simulation) groupJoinOrder(ctx context.Context, o executionOrder, r ord
 	if err != nil {
 		return *g.r, err
 	}
-	// b_urgent only matters to Loyalty_Check, which these paths never reach.
 	asLeader := optionalBool(args, 3, false)
+	urgent, err := g.appointUrgency(ctx, args)
+	if err != nil {
+		return r, err
+	}
 	var leader int
 	var named bool
 	err = s.db.QueryRowContext(ctx, `SELECT coalesce(max(fi_leading_character),0),coalesce(max(ds_group_name<>'' AND ds_group_name_german<>''),1)
  FROM tkey_group WHERE id_group=?`, group).Scan(&leader, &named)
 	if err != nil {
 		return *g.r, err
-	}
-	if asLeader && group > 0 && leader != p.id {
-		return g.reject(ctx, "Joining as leader of a group with another leader", "Beitritt als Anführer einer Gruppe mit anderem Anführer")
 	}
 	if !named {
 		return g.reject(ctx, "Groups without a name", "Gruppen ohne Namen")
@@ -229,6 +229,11 @@ func (s *simulation) groupJoinOrder(ctx context.Context, o executionOrder, r ord
 		return *g.r, err
 	}
 	if place.kind != 0 {
+		if asLeader && leader != p.id {
+			if ok, err := g.appointPreflight(ctx, group, leader); err != nil || !ok {
+				return r, err
+			}
+		}
 		if held, err := s.groupUtensilHeld(ctx, leader, group); err != nil || held {
 			if err != nil {
 				return *g.r, err
@@ -243,7 +248,7 @@ func (s *simulation) groupJoinOrder(ctx context.Context, o executionOrder, r ord
 			return g.reject(ctx, "Groups in spirit space", "Gruppen im Geisterraum")
 		}
 	}
-	status, rejected, err := g.join(ctx, group, asLeader)
+	status, rejected, err := g.join(ctx, group, asLeader, urgent)
 	if err != nil || rejected {
 		return *g.r, err
 	}
@@ -345,7 +350,7 @@ func (g *groupOrder) ensureActing(ctx context.Context) (bool, error) {
 
 // Join_Group (msim_organizational_actions:318). It returns the status and
 // whether an unported variant was rejected.
-func (g *groupOrder) join(ctx context.Context, group int, asLeader bool) (int, bool, error) {
+func (g *groupOrder) join(ctx context.Context, group int, asLeader, urgent bool) (int, bool, error) {
 	s := g.s
 	if ok, err := g.ensureActing(ctx); err != nil || !ok {
 		return 2, false, err
@@ -416,7 +421,8 @@ func (g *groupOrder) join(ctx context.Context, group int, asLeader bool) (int, b
 		return 0, false, err
 	}
 	if asLeader {
-		if err := g.appointSelf(ctx, group); err != nil {
+		// Join_Group ignores the appointment result but shares d_days.
+		if _, err := g.appoint(ctx, group, urgent); err != nil {
 			return 0, false, err
 		}
 	}
@@ -517,81 +523,6 @@ func (g *groupOrder) consent(ctx context.Context, group int) (bool, error) {
 	}
 	same, err := s.groupSamePosition(ctx, gameObject{kind: restCharacter, id: g.p.id}, gameObject{kind: restGroup, id: group})
 	return same || allow, err
-}
-
-// Appoint_Leader (mstd_group:1085) when the joining character already leads
-// the group: Ensure_Correct_Action_Parameters, then text 8693. A different
-// leader was rejected before the order started (#103).
-func (g *groupOrder) appointSelf(ctx context.Context, group int) error {
-	s := g.s
-	var imprisoned bool
-	err := s.db.QueryRowContext(ctx, `SELECT db_imprisoned FROM tkey_character WHERE id_character=?`, g.p.id).Scan(&imprisoned)
-	if err != nil {
-		return err
-	}
-	// cd_APPOINT_LEADER_MINIMUM_ABLENESS and _AGE apply to the new leader
-	// and to the group: Have_Minimum_Age needs one old enough soul.
-	ableness, err := s.currentAbleness(ctx, g.p.id, true, true)
-	if err != nil {
-		return err
-	}
-	age, err := s.standardAge(ctx, g.p.id)
-	if err != nil {
-		return err
-	}
-	able, old := ableness >= .05, age >= 6
-	var ableMembers, oldMembers int
-	rows, err := s.db.QueryContext(ctx, `SELECT id_character FROM tkey_character JOIN tkey_group ON fi_soul_in_group=id_group WHERE id_group=?1 OR fi_parent_group=?1`, group)
-	if err != nil {
-		return err
-	}
-	var ids []int
-	for rows.Next() {
-		var id int
-		if err := rows.Scan(&id); err != nil {
-			rows.Close()
-			return err
-		}
-		ids = append(ids, id)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	for _, id := range ids {
-		a, err := s.currentAbleness(ctx, id, true, true)
-		if err != nil {
-			return err
-		}
-		years, err := s.standardAge(ctx, id)
-		if err != nil {
-			return err
-		}
-		if a >= .05 {
-			ableMembers++
-		}
-		if years >= 6 {
-			oldMembers++
-		}
-	}
-	var soldiers bool
-	if err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM tkey_soldier_unit JOIN tkey_group ON fi_group=id_group WHERE (id_group=?1 OR fi_parent_group=?1) AND dl_amount>0)`, group).Scan(&soldiers); err != nil {
-		return err
-	}
-	groupOK := oldMembers > 0 && (soldiers || ableMembers > 0)
-	if imprisoned || g.p.hospital || g.p.dead || g.p.slave || !able || !old || !groupOK || g.days <= 0 {
-		return g.say(ctx, "There was a problem when appointing a new group leader: "+g.p.en+" could not take the lead.",
-			"Beim Ernennen eines neuen Gruppenführers gab es ein Problem: "+g.p.de+" konnte die Führung nicht übernehmen.")
-	}
-	en, de, err := s.groupName(ctx, group)
-	if err != nil {
-		return err
-	}
-	date, datum, err := s.restDate(ctx)
-	if err != nil {
-		return err
-	}
-	return g.text(ctx, 8693, []any{date, g.p.en, en}, []any{datum, g.p.de, de})
 }
 
 // Check_Same_Physical_Location (mstd_character_actions_check:880) with the

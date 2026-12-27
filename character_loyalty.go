@@ -13,7 +13,7 @@ import (
 )
 
 // loyaltyArgs holds the arguments of Loyalty_Check (mstd_character:2718)
-// that FOR and TRIT pass.
+// used by player orders.
 type loyaltyArgs struct {
 	id                       int
 	danger, morality, wealth float64
@@ -21,14 +21,19 @@ type loyaltyArgs struct {
 	legality                 int
 	urgent                   bool
 	verbEn, verbDe           string
-	keepMorality             bool // b_change_morality = False
-	keepLoyalty              bool // b_change_loyalty = False
+	keepMorality             bool    // b_change_morality = False
+	keepLoyalty              bool    // b_change_loyalty = False
+	levelFactor              float64 // omitted (zero) means 1
+	stillFollower            *bool   // optional ByRef output
 }
 
 // Loyalty_Check (mstd_character:2718–3080) without a group morale. It
 // returns the result and txt_description.
 func (s *simulation) loyaltyCheck(ctx context.Context, c loyaltyArgs) (bool, string, string, error) {
 	const proc = "mstd_character: Loyalty_Check"
+	if c.stillFollower != nil {
+		*c.stillFollower = true
+	}
 	if c.danger < 0 || c.legality < 0 || c.legality > 2 {
 		s.record(ctx, true, proc, "Illegal danger or legality level given")
 		return true, "", "", nil
@@ -109,7 +114,7 @@ func (s *simulation) loyaltyCheck(ctx context.Context, c loyaltyArgs) (bool, str
 	if karmaErr != nil {
 		return true, "", "", karmaErr
 	}
-	level := loyalty
+	level := loyalty * cmp.Or(c.levelFactor, 1)
 	if c.urgent {
 		level *= exp(.6667, will)
 		if controller > 0 {
@@ -209,6 +214,9 @@ func (s *simulation) loyaltyCheck(ctx context.Context, c loyaltyArgs) (bool, str
 				return ok, "", "", err
 			}
 		}
+	}
+	if c.stillFollower != nil {
+		*c.stillFollower = follower
 	}
 	he, er := personalPronoun(sex)
 	var en, de string

@@ -1,6 +1,6 @@
 # Offline orders
 
-The February 2008 `tfix_order` catalog has 97 entries. Cairnage 0.16.0-alpha runs 15 actions, recognizes six control entries and strips comments. The other 75 entries are unavailable. This is a limited offline rehearsal, not a general-purpose turn processor.
+The February 2008 `tfix_order` catalog has 97 entries. Cairnage 0.17.0-alpha runs 15 actions, recognizes six control entries and strips comments. The other 75 entries are unavailable. This is a limited offline rehearsal, not a general-purpose turn processor.
 
 ## Move files
 
@@ -11,8 +11,8 @@ The examples below use synthetic character IDs. Use the IDs in your own position
 | Action | Example | Effect and limits |
 | --- | --- | --- |
 | `REST` / `ruhe` | `rest("c#21", 0.5)` | Recover freshness. Accepts characters, groups and soldier units. Days default to one. The source does not deduct the requested time ([#38](https://github.com/mdhender/cairnage/issues/38)). |
-| `MOV` / `bewege` | `move("c#24", "33")` | Walk a string of compass steps, 1 north clockwise through 8 northwest, over as many days as needed. Each day uses at most one travel day and returns unused hours. The order stays active (status 4) until the walker arrives or stops at the map edge, a bad step, a blocked route or a refused terrain switch. Speed counts terrain, day and night, ableness, armor, carried weight and scouting. The optional minimum speed applies at area borders. Sightings are private and charting can be inaccurate ([#83](https://github.com/mdhender/cairnage/issues/83)). Reports for later travel days are attached to the first day's report and are not sent ([#118](https://github.com/mdhender/cairnage/issues/118)). |
-| `MOVT` / `bewege_zu` | `move_to("c#24", "18/17")` | Walk in a straight line to coordinates (`x/y` or `map/x/y`) or to your own character, group or soldier unit, then travel as `MOV`. Already there: no time is used. Settlements, buildings, dungeons, estates and other positions' objects are not supported as targets. |
+| `MOV` / `bewege` | `move("c#24", "33")` | Follow compass steps, 1 north clockwise through 8 northwest, over as many days as needed. Each day uses at most one travel day and returns unused hours. The order stays active (status 4) until arrival or a stop at the map edge, a bad step, a blocked route or a refused crossing. The optional minimum speed applies at area borders. Sightings are private and charting can be inaccurate ([#83](https://github.com/mdhender/cairnage/issues/83)). |
+| `MOVT` / `bewege_zu` | `move_to("c#24", "18/17")` | Travel in a straight line to coordinates (`x/y` or `map/x/y`) or to your own character, group or soldier unit, using the same options as `MOV`. Already there: no time is used. Settlements, buildings, dungeons, estates and other positions' objects are not supported as targets. |
 | `ENTH` / `betrete_Stadt` | `enter_habitation("g#31", "Porta")` | Enter a settlement from the surrounding area, as a character or group. A bug in the original makes every attempt fail after the location and status checks, with no time used and no movement ([#95](https://github.com/mdhender/cairnage/issues/95)). The options are accepted but have no effect. |
 | `EXIH` / `verlasse_Stadt` | `exit_habitation("g#31")` | Leave the current settlement. Same limitation as `ENTH` ([#95](https://github.com/mdhender/cairnage/issues/95), [#96](https://github.com/mdhender/cairnage/issues/96)). |
 | `CGRP` / `erschaffe_Gruppe` | `create_group("c#21", "Scouts")` | Found a group at the character's location, with a generated name if none is given. If the character stands directly there, they become its leader. The report shows a stray `<#4+ID>` ([#99](https://github.com/mdhender/cairnage/issues/99)). Explicit locations, names over 70 characters and spots away from the area center are not supported ([#103](https://github.com/mdhender/cairnage/issues/103)). |
@@ -29,13 +29,19 @@ The examples below use synthetic character IDs. Use the IDs in your own position
 
 `BMYS` and `EMYS` delimit the move. `SD` changes the default day with `set_date(1)`. `IF`, `ORSU` and `THEN` support a condition such as `if order_successful("walk") then rest("c#24")` referring to a line labeled `walk: move("c#24", "3")`. The first quoted non-date argument starts the runtime arguments. Before it, actions take optional date offset and retry count; REST and ODDJ also take a repeat count. Each action costs one line per scheduled execution in the recovered catalog. Game 10 charges 0.1 lines per syntax error.
 
-## Walking as a party
+## Traveling as a party
 
-Use `move("g#31", "33")` to walk two areas east or `move_to("g#31", "18/17")` to head for coordinates. Give the order to the outer group, not to each member. The group must stand directly in an area. Characters, soldier units and direct subgroups travel with it. A solo character must also stand directly in an area.
+Use `move("g#31", "33")` to travel two areas east or `move_to("g#31", "18/17")` to head for coordinates. Give the order to the outer group, not to each member. The group must stand directly in an area. Characters, soldier units and direct subgroups travel with it. A solo character must also stand directly in an area.
 
 The member with the least time limits the travel day. Everyone spends the time used, and nobody ends with more than that starting limit. The slowest walker sets the pace before adjustments for party size, leadership, tactics and guides. Each group shares the weight of its members' gear and passengers separately. The original drops ordinary group stores from the load calculation ([#129](https://github.com/mdhender/cairnage/issues/129)).
 
-Use characters already wearing travel equipment. Mounts, other travel modes, separated souls, mutations, relevant skill utensils and routes through roads, rivers, fords, coasts or special connections are unsupported. An unfinished journey continues automatically. Check the group's location in **Your world** on later days because the original leaves continuation messages in the first day's report ([#118](https://github.com/mdhender/cairnage/issues/118)).
+Use characters already wearing travel equipment. A rider must carry the mount selected in that equipment. A mount in group stores does not equip a rider. Speed also depends on terrain, weather, day or night, ableness, armor, load and scouting.
+
+After the traveler and route, the optional arguments are minimum speed, preferred mode, enforce mode, night travel, prefer downstream, prefer left stream, use roads and pay tolls. Leave a slot empty for its default. By default the engine selects the fastest available mode and uses roads. Modes are 1 walk, 2 fly, 3 sail and 4 swim. For example, `move("g#31", "3", , 3, True)` requires sailing. `move("g#31", "33", , , , , , , False, False)` disables the road bonus and toll permission. The report can still mention the road ([#137](https://github.com/mdhender/cairnage/issues/137)).
+
+Routes can follow river and coastal edges. A slow crossing can stop the party at the near bank. The recovered engine records fords and toll preferences but does not require a ford, collect tolls or use special connections ([#133](https://github.com/mdhender/cairnage/issues/133)). Currents, day-only travel, separated souls, mutations, scouting or charting utensils and mounted soldiers in subgroups remain unsupported.
+
+An unfinished journey continues automatically. Check the group's location in **Your world** on later days because the original leaves continuation messages in the first day's report ([#118](https://github.com/mdhender/cairnage/issues/118)).
 
 ## Rehearsal and restart
 

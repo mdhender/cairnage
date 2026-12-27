@@ -19,6 +19,7 @@ type walkingParty struct {
 
 type partyWalker struct {
 	group, race, home                                                      int
+	control, itemBonus, footBonus                                          float64
 	leader, nocturnal, vision, scouting                                    bool
 	guide                                                                  int // position in the combined guide/scout list; zero if absent
 	ability, hindrance, bonus, capacity, carried, passengerWeight, stealth float64
@@ -42,8 +43,8 @@ func (s walkingSkill) effective(w partyWalker, enc float64) float64 {
 // Transportation_Effect zeroes every Group_transport_weight before adding
 // members' loads. Ordinary group stacks therefore never slow a party down (#129).
 func (j *walkJourney) loadParty(ctx context.Context, people []restMember) (string, string, error) {
-	const unsupported = "Party travel supports walkers in travel equipment only, without mounts, mobile items, mutations, skill utensils or other travel modes."
-	const unsupportedDe = "Gruppenreisen sind nur zu Fuß in Reiseausrüstung ohne Reittiere, bewegliche Gegenstände, Mutationen, Fertigkeitswerkzeuge oder andere Fortbewegungsarten möglich."
+	const unsupported = "Party travel requires travel equipment and does not support mutations, skill utensils or separated souls."
+	const unsupportedDe = "Gruppenreisen erfordern Reiseausrüstung und unterstützen keine Mutationen, Fertigkeitswerkzeuge oder getrennten Seelen."
 	var leader int
 	var stealth, duty, flux float64
 	var blocked bool
@@ -55,8 +56,7 @@ func (j *walkJourney) loadParty(ctx context.Context, people []restMember) (strin
  SELECT coalesce(fi_leading_character,0),coalesce(dn_applying_stealth,0),
  coalesce((SELECT dn_magic_flux FROM tkey_area WHERE fi_map=?2 AND id_x_coord=?3 AND id_y_coord=?4),0),
  coalesce((SELECT di_speed_bonus FROM tdta_group_duty JOIN tfix_duty_type ON id_duty_type=fi_duty_type WHERE fi_group=1),0),
- EXISTS(SELECT 1 FROM items JOIN tkey_item ON id_item=fi_item WHERE fi_travel_mode>0)
- OR EXISTS(SELECT 1 FROM items JOIN trel_skill_utensil USING(fi_item) WHERE fi_skill IN (7,18,37,43) AND fi_location_restriction IN (0,4,12))
+ EXISTS(SELECT 1 FROM items JOIN trel_skill_utensil USING(fi_item) WHERE fi_skill IN (7,18,37,43) AND fi_location_restriction IN (0,4,12))
  OR EXISTS(SELECT 1 FROM tkey_character WHERE fi_group IN groups AND fi_soul_in_group IS NOT fi_group)
  FROM tkey_group WHERE id_group=?1`, j.id, j.world, j.area.x, j.area.y).Scan(&leader, &stealth, &flux, &duty, &blocked)
 	if err != nil {
@@ -99,24 +99,20 @@ func (j *walkJourney) loadParty(ctx context.Context, people []restMember) (strin
 			return "", "", err
 		}
 		var applied float64
-		var other bool
-		err = j.db.QueryRowContext(ctx, `SELECT coalesce(dn_applying_stealth,0),
- EXISTS(SELECT 1 FROM trel_race_travel_speed WHERE fi_race=?1 AND fi_travel_mode<>1)
- FROM tkey_group WHERE id_group=?2`, w.race, w.group).Scan(&applied, &other)
+		err = j.db.QueryRowContext(ctx, `SELECT coalesce(dn_applying_stealth,0) FROM tkey_group WHERE id_group=?`, w.group).Scan(&applied)
 		if err != nil {
 			return "", "", err
-		}
-		if other {
-			return unsupported, unsupportedDe, nil
 		}
 		w.vision = j.hasSpecialAbility(ctx, &recoveryMember{id: m.id, race: w.race, soldier: m.kind == restSoldier}, 6, flux)
 		if !slices.Contains(p.races, w.race) {
 			p.races = append(p.races, w.race)
 		}
+		groupDuty := duty
 		if w.group != j.id {
-			w.bonus += duty
+			groupDuty += duty
 		}
 		if m.kind == restCharacter {
+			w.itemBonus += groupDuty // only characters' items inherit duties
 			if w.stealth < 0 || w.group == j.id {
 				applied = w.stealth
 			} else {
@@ -126,7 +122,9 @@ func (j *walkJourney) loadParty(ctx context.Context, people []restMember) (strin
 		if applied >= 0 {
 			applied = max(applied, stealth)
 		}
-		w.bonus += duty - 2*min(1, math.Abs(applied)) + walkLog(max(w.ability, walkZero)) + walkLog(max(w.hindrance, walkZero))
+		penalty := 2 * min(1, math.Abs(applied))
+		w.itemBonus -= penalty
+		w.bonus += groupDuty - penalty + walkLog(max(w.ability, walkZero)) + walkLog(max(w.hindrance, walkZero))
 		p.members = append(p.members, w)
 		// An area may be recorded before the first speed calculation.
 		j.chart = max(j.chart, w.chart.effective(w, 0))
@@ -178,14 +176,16 @@ func (j *walkJourney) partyCharacter(ctx context.Context, w *partyWalker, id, pe
  coalesce(c.fi_current_equipment,0),c.dn_constitution,coalesce(r.dn_constitution,3),7*c.dn_strength,
  iif(c.fi_origin_habitation>0,-coalesce(h.fi_region,0),coalesce(c.fi_origin_region,0)),
  coalesce((SELECT di_speed_bonus FROM tdta_character_duty JOIN tfix_duty_type ON id_duty_type=fi_duty_type WHERE fi_character=?1),0),
- c.dn_weight
+ c.dn_weight,c.dn_intelligence
  FROM tkey_character c JOIN tkey_race r ON id_race=c.fi_race LEFT JOIN tkey_habitation h ON id_habitation=c.fi_origin_habitation
  WHERE id_character=?1 AND NOT (c.db_separated_soul OR c.db_soul_materializing) AND c.fi_group=c.fi_soul_in_group
  AND coalesce(c.fi_current_equipment,0)=coalesce(c.fi_travel_equipment,0) AND c.dn_constitution>0 AND coalesce(r.dn_constitution,3)>0
- AND NOT EXISTS(SELECT 1 FROM trel_character_x_mutation WHERE fi_character=?1 OR fi_possessing_character=?1)`, id).Scan(&w.group, &w.race, &w.nocturnal, &w.stealth, &equipment, &con, &standard, &w.capacity, &w.home, &w.bonus, &body)
+ AND NOT EXISTS(SELECT 1 FROM trel_character_x_mutation WHERE fi_character=?1 OR fi_possessing_character=?1)`, id).Scan(&w.group, &w.race, &w.nocturnal, &w.stealth, &equipment, &con, &standard, &w.capacity, &w.home, &w.bonus, &body, &w.control)
 	if err != nil {
 		return err
 	}
+	w.control = mentalHandicap(w.control, 3)
+	w.itemBonus = w.bonus
 	w.bonus += walkLog(con / standard)
 	if w.ability, err = j.currentAbleness(ctx, id, true, true, false); err != nil {
 		return err
@@ -232,11 +232,13 @@ func (j *walkJourney) partySoldiers(ctx context.Context, w *partyWalker, m restM
  LEFT JOIN tkey_habitation h ON h.id_habitation=p.fi_habitation
  LEFT JOIN tkey_item c ON c.id_item=t.fi_clinch_weapon LEFT JOIN tkey_item b ON b.id_item=t.fi_melee_weapon
  LEFT JOIN tkey_item s ON s.id_item=t.fi_secondary_melee_weapon LEFT JOIN tkey_item d ON d.id_item=t.fi_ranged_weapon
- WHERE u.id_soldier_unit=? AND NOT (u.db_equipped AND t.fi_mount>0 OR t.fi_mutation OR t.db_separated_soul OR u.db_soul_materializing)`, m.id).
+ WHERE u.id_soldier_unit=? AND NOT (t.fi_mutation OR t.db_separated_soul OR u.db_soul_materializing)`, m.id).
 		Scan(&w.group, &w.race, &typ, &w.nocturnal, &w.bonus, &intel, &health, &body, &w.capacity, &w.scout.level, &w.home, &weapons)
 	if err != nil {
 		return err
 	}
+	w.control = mentalHandicap(intel, 3) * float64(m.amount)
+	w.footBonus = w.bonus
 	if !w.scouting {
 		w.home = 0 // Only scouting soldiers get the origin bonus.
 	}
@@ -284,63 +286,11 @@ func (j *walkJourney) partySoldiers(ctx context.Context, w *partyWalker, m restM
 	return err
 }
 
-// Speed_Calculation (msim_movement:1828). Day wins ties. Explicit day-only
-// travel is refused before loading the party (#114).
-func (j *walkJourney) partySpeed(a walkingArea) walkSpeed {
-	night := j.partyPeriod(a, true)
-	if j.night != nil && *j.night {
-		return night
-	}
-	day := j.partyPeriod(a, false)
-	if !night.standstill && (day.standstill || night.total > day.total) {
-		return night
-	}
-	return day
-}
-
-func (j *walkJourney) partyPeriod(a walkingArea, night bool) walkSpeed {
-	// Transportation_Effect: each immediate group shares its own load in
-	// proportion to capacity. A passenger contributes unreduced weight.
-	type load struct{ weight, capacity float64 }
-	loads := make(map[int]load)
-	passenger := func(w partyWalker) bool { return w.ability < .01 || !night && w.nocturnal }
-	walking := false
-	for _, w := range j.party.members {
-		l := loads[w.group]
-		if passenger(w) {
-			l.weight += w.passengerWeight
-		} else {
-			walking = true
-			l.weight += w.carried
-			l.capacity += w.capacity
-		}
-		loads[w.group] = l
-	}
-	if !walking {
-		return walkSpeed{standstill: true, total: -15}
-	}
-	for _, l := range loads {
-		if l.capacity == 0 && l.weight > 0 {
-			return walkSpeed{standstill: true}
-		}
-	}
+func (p *walkingParty) finishSpeed(a walkingArea, slowest float64, encumbrance []float64) walkSpeed {
 	sp := walkSpeed{guided: true}
-	slowest, leadership, guide, last := math.Inf(1), .5, 0., 0
-	for _, w := range j.party.members {
-		enc := 0.
-		if !passenger(w) {
-			d := a.speeds[w.race] + w.bonus
-			if night && !w.nocturnal && !w.vision {
-				d -= 2
-			}
-			enc = 1
-			if l := loads[w.group]; l.weight > 0 && w.capacity > 0 {
-				rel := l.weight / l.capacity
-				enc = currentEncumbranceFactorCalc(w.capacity, rel*w.capacity)
-				d -= max(0, rel-1) * j.overload
-			}
-			slowest = min(slowest, d)
-		}
+	leadership, guide, last := .5, 0., 0
+	for i, w := range p.members {
+		enc := encumbrance[i]
 		sp.chart = max(sp.chart, w.chart.effective(w, enc))
 		if w.leader && w.ability > 0 {
 			leadership += attributeEffect(w.oratory.effective(w, enc)) + attributeEffect(w.tactics.effective(w, enc))
@@ -371,8 +321,8 @@ func (j *walkJourney) partyPeriod(a walkingArea, night bool) walkSpeed {
 		}
 	}
 	sp.total = slowest + guide
-	if j.party.persons > 1 {
-		sp.total -= math.Log10(float64(j.party.persons)) / leadership
+	if p.persons > 1 {
+		sp.total -= math.Log10(float64(p.persons)) / leadership
 	}
 	sp.standstill = sp.total < -14
 	return sp

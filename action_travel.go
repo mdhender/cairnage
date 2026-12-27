@@ -22,32 +22,39 @@ var walkDirections = [8][2]string{{"north", "Norden"}, {"north-east", "Nordosten
 var walkZero = math.Pow(math.Sqrt2, -1400)
 
 type walkingArea struct {
-	speeds                       map[int]float64 // walking speed by race for a party
-	x, y, terrain, region        int
-	simple, wilderness           bool
-	speed, scout, sight, weather float64
-	en, de, enIn, deIn           string
+	roads, entries, exits, sides, fords, coast int
+	onRoad, water, frozen, landing, navigable  bool
+	waterway                                   int
+	cost, temperature                          float64
+	x, y, terrain, region                      int
+	simple, wilderness                         bool
+	scout, sight, weather                      float64
+	en, de, enIn, deIn                         string
 }
 
-// travelSAL is a Subarea_Location that is never on an edge: the supported
-// travelers are not fleets and areas have no water edges.
+// An edge follows the perimeter rather than a radius from the center.
 type travelSAL struct {
 	axis int
 	tp   float64
+	edge bool
 }
 
 // walkSpeed is the result of Speed_Calculation. guided reports whether the
 // chosen period ran Transportation_Effect and Speed_Modifier_from_Guides.
 type walkSpeed struct {
-	chart             float64
-	total, scout, enc float64
-	standstill        bool
-	guided            bool
+	chart              float64
+	total, scout, enc  float64
+	standstill, flying bool
+	guided             bool
 }
 
 // walkJourney holds Total_Travel_Combination for a character or group.
 type walkJourney struct {
 	*simulation
+	transport                               *travelTransport
+	mode                                    int
+	enforce, useRoads, fleet                bool
+	preferLeft                              string
 	party                                   *walkingParty
 	o                                       executionOrder
 	r                                       *orderResult
@@ -57,7 +64,7 @@ type walkJourney struct {
 	night                                   *bool
 	nocturnal, physScout, physChart, begin  bool
 	stealth, conRel, ableness, hindrance    float64
-	carried, strength, duty, overload, side float64
+	strength, duty, side                    float64
 	planeChaos, scoutLevel, chartLevel      float64
 	area                                    walkingArea
 	sal                                     travelSAL
@@ -65,7 +72,7 @@ type walkJourney struct {
 	left                                    string
 	// ttc_main state that persists within one Movement_Main call.
 	scout, enc, total, chart float64
-	standstill               bool
+	standstill, flying       bool
 	terrain, result          int
 	recalc, described        bool
 	lastX, lastY             int
@@ -114,7 +121,7 @@ func (j *walkJourney) movementMain(ctx context.Context, steps string) (int, erro
 		var done bool
 		switch {
 		case size == 0:
-			done, err = j.moveToSubarea(ctx, travelSAL{1, 0})
+			done, err = j.moveToSubarea(ctx, walkNode(0))
 		case next >= '1' && next <= '8':
 			done, err = j.stepIntermediate(ctx, int(next-'0'))
 		default:
@@ -146,7 +153,13 @@ func (j *walkJourney) movementMain(ctx context.Context, steps string) (int, erro
 	}
 	switch status {
 	case 7:
-		err = j.say(ctx, fmt.Sprintf("%s walked to (%d,%d).", j.en, j.area.x, j.area.y), fmt.Sprintf("%s ging nach (%d,%d).", j.de, j.area.x, j.area.y))
+		verb, verbDE := "walked", "ging"
+		if j.flying {
+			verb, verbDE = "flew", "flog"
+		} else if j.area.water || len(j.transport.members) > len(j.transport.people.members) {
+			verb, verbDE = "traveled", "reiste"
+		}
+		err = j.say(ctx, fmt.Sprintf("%s %s to (%d,%d).", j.en, verb, j.area.x, j.area.y), fmt.Sprintf("%s %s nach (%d,%d).", j.de, verbDE, j.area.x, j.area.y))
 	case 4:
 		err = j.say(ctx, fmt.Sprintf("%s stopped for the day near (%d,%d) and will travel on.", j.en, j.area.x, j.area.y),
 			fmt.Sprintf("%s rastete für heute bei (%d,%d) und wird weiterreisen.", j.de, j.area.x, j.area.y))
@@ -173,7 +186,8 @@ func (s *simulation) saveWalkSpeed(ctx context.Context, actor executor, moving b
 	return err
 }
 
-// Movement_Step_Intermediate (msim_movement:863) without river passages.
+// Movement_Step_Intermediate (msim_movement:863). Special passages have
+// no implementation in the original, even at map boundaries (#133).
 func (j *walkJourney) stepIntermediate(ctx context.Context, dir int) (bool, error) {
 	d := walkDelta[dir-1]
 	next := walkingArea{x: j.area.x + d[0], y: j.area.y + d[1]}
@@ -200,85 +214,25 @@ func (j *walkJourney) stepIntermediate(ctx context.Context, dir int) (bool, erro
 	if err != nil {
 		return false, err
 	}
-	if ok, err := j.moveToSubarea(ctx, travelSAL{dir, 1}); err != nil || !ok {
+	if ok, err := j.moveToSubarea(ctx, j.passage(dir)); err != nil || !ok {
 		return false, err
 	}
 	return j.switchArea(ctx, dir, next)
 }
 
-// Speed_Calculation (msim_movement:1828). A lone walker is their own guide.
-func (j *walkJourney) speed(a walkingArea) walkSpeed {
-	if j.party != nil {
-		return j.partySpeed(a)
-	}
-	var period [2]walkSpeed // night, day
-	for i, night := range []bool{true, false} {
-		period[i].standstill = true
-		if j.night != nil && *j.night != night {
-			break // Exit For, not Continue (#114)
-		}
-		// Nocturnal travelers ride as passengers by day.
-		if j.ableness < .01 || !night && j.nocturnal {
-			period[i].total = -15
-			continue
-		}
-		d := a.speed
-		if night && !j.nocturnal {
-			d -= 2
-		}
-		d += walkLog(max(j.ableness, walkZero)) - 2*min(1, math.Abs(j.stealth)) + j.duty + walkLog(j.conRel) + walkLog(max(j.hindrance, walkZero))
-		capacity := 7 * j.strength // Carry_Capacity_per_Strength
-		enc := currentEncumbranceFactorCalc(capacity, j.carried)
-		if rel := j.carried / capacity; rel > 1 {
-			d -= (rel - 1) * j.overload // Overload_Speed_Bonus
-		}
-		scout := j.ableness * j.scoutLevel
-		if j.physScout {
-			scout *= enc * j.hindrance
-		}
-		if a.region > 0 && j.home == a.region {
-			scout += 2
-		} else if a.region > 0 && -j.home == a.region {
-			scout++
-		}
-		if a.wilderness {
-			scout -= 1.5
-		} else {
-			scout -= .5
-		}
-		total := d + scout
-		period[i] = walkSpeed{total: total, scout: scout, enc: enc, standstill: total < -14, guided: true}
-	}
-	night, day := period[0], period[1]
-	switch {
-	case !night.standstill && !day.standstill:
-		if day.total >= night.total {
-			return day
-		}
-		return night
-	case !night.standstill:
-		return night
-	case !day.standstill:
-		return day
-	case j.night != nil && *j.night:
-		return night
-	}
-	return day
-}
-
 // Copy Speed_Calculation's result into ttc_main.
 func (j *walkJourney) apply(sp walkSpeed) {
-	j.total, j.standstill, j.terrain = sp.total, sp.standstill, j.area.terrain
+	j.total, j.standstill, j.flying = sp.total, sp.standstill, sp.flying
 	if sp.guided {
 		j.scout, j.enc, j.chart = sp.scout, sp.enc, sp.chart
 	}
 }
 
-// Move_to_Subarea (msim_movement:1042) inside an area without water edges.
+// Move_to_Subarea (msim_movement:1042).
 func (j *walkJourney) moveToSubarea(ctx context.Context, target travelSAL) (bool, error) {
 	// The route uses the speed of the previous area if the terrain is the
 	// same; Move_to_Subarea_Execute always recalculates it.
-	sp := walkSpeed{total: j.total, standstill: j.standstill}
+	sp := walkSpeed{total: j.total, standstill: j.standstill, flying: j.flying}
 	if j.recalc || j.terrain != j.area.terrain {
 		sp = j.speed(j.area)
 	}
@@ -289,16 +243,44 @@ func (j *walkJourney) moveToSubarea(ctx context.Context, target travelSAL) (bool
 	if !sp.standstill {
 		standard = math.Pow(math.Sqrt2, sp.total)
 	}
+	edges, err := j.waterEdges(ctx)
+	if err != nil {
+		return false, err
+	}
+	if !j.area.landing && !sp.flying {
+		canFly := false
+		for _, edge := range edges {
+			canFly = canFly || edge.flying
+		}
+		if !canFly && j.sal.edge != target.edge {
+			for _, mode := range j.transport.modes {
+				if mode.aerial && !mode.etheral {
+					trial := *j
+					trial.mode, trial.enforce = mode.id, true
+					if !trial.speed(j.area).standstill {
+						canFly = true
+						break
+					}
+				}
+			}
+		}
+		if !canFly {
+			if j.sal.edge {
+				standard = 0
+			} else {
+				clear(edges[:])
+			}
+		}
+	}
 	var ok bool
-	var err error
 	if walkSame(j.sal, target) {
 		ok = true
 		j.sal = target // Not written to the database.
 		err = j.areaReport(ctx)
-	} else if route, blocked := walkDijkstra(j.sal, target, standard); blocked {
+	} else if route, blocked := walkDijkstra(j.sal, target, standard, edges); blocked {
 		err = j.text(ctx, 9071, []any{j.en}, []any{j.de})
 	} else {
-		ok, err = j.execute(ctx, target, route)
+		ok, err = j.execute(ctx, target, route, edges)
 	}
 	if err != nil {
 		return false, err
@@ -314,8 +296,8 @@ func (j *walkJourney) moveToSubarea(ctx context.Context, target travelSAL) (bool
 }
 
 // Move_to_Subarea_Execute (msim_movement:1472).
-func (j *walkJourney) execute(ctx context.Context, target travelSAL, route []int) (bool, error) {
-	previous, reported := 0, false
+func (j *walkJourney) execute(ctx context.Context, target travelSAL, route []int, edges [8]waterEdge) (bool, error) {
+	previous, reported, road := 0, false, false
 	for i := range route {
 		start, end := j.sal, target
 		if i > 0 {
@@ -329,9 +311,18 @@ func (j *walkJourney) execute(ctx context.Context, target travelSAL, route []int
 		if walkSame(start, end) {
 			reached = true
 		} else {
-			if previous == 0 || previous != j.area.terrain {
-				previous = j.area.terrain
-				j.apply(j.speed(j.area))
+			axis := commonAxis(start, end)
+			a := j.area
+			if axis.edge {
+				a = edges[axis.axis-1].area
+			}
+			// The source caches road use along with speed until terrain changes.
+			if previous == 0 || previous != a.terrain {
+				previous = a.terrain
+				road = !axis.edge && a.roads&(1<<(axis.axis-1)) != 0
+				a.onRoad = road && j.useRoads
+				j.apply(j.speed(a))
+				j.terrain = a.terrain
 			}
 			if !reported {
 				if err := j.areaReport(ctx); err != nil {
@@ -344,6 +335,16 @@ func (j *walkJourney) execute(ctx context.Context, target travelSAL, route []int
 					return false, err
 				}
 			} else {
+				if road {
+					dir := axis.axis
+					if start.tp > end.tp {
+						dir = (dir+3)%8 + 1
+					}
+					name := walkDirections[dir-1]
+					if err := j.say(ctx, j.en+" followed the road "+name[0]+".", j.de+" folgte der Straße nach "+name[1]+"."); err != nil {
+						return false, err
+					}
+				}
 				days := walkDistance(start, end) * j.side / (math.Pow(math.Sqrt2, j.total) * 20)
 				if days <= j.days {
 					reached = true
@@ -375,11 +376,11 @@ func (j *walkJourney) execute(ctx context.Context, target travelSAL, route []int
 func (j *walkJourney) locate(ctx context.Context, at travelSAL) error {
 	j.sal = at
 	if j.party != nil {
-		_, err := j.db.ExecContext(ctx, `UPDATE tkey_group SET dy_move_direction=?1,dy_half_axis=?1,dd_traverse_point=?2,db_is_fleet=0 WHERE id_group=?3`, at.axis, at.tp, j.id)
+		_, err := j.db.ExecContext(ctx, `UPDATE tkey_group SET dy_move_direction=?1,dy_half_axis=?1,dd_traverse_point=?2,db_is_fleet=?4 WHERE id_group=?3`, at.axis, at.tp, j.id, at.edge)
 		return err
 	}
-	_, err := j.db.ExecContext(ctx, `UPDATE tkey_character SET dy_move_direction=?1,dy_half_axis=?1,dd_traverse_point=?2,db_is_fleet=0,
- dy_soul_move_direction=?1,dy_soul_half_axis=?1,dd_soul_traverse_point=?2,db_soul_traversing_edge=0 WHERE id_character=?3`, at.axis, at.tp, j.id)
+	_, err := j.db.ExecContext(ctx, `UPDATE tkey_character SET dy_move_direction=?1,dy_half_axis=?1,dd_traverse_point=?2,db_is_fleet=?4,
+ dy_soul_move_direction=?1,dy_soul_half_axis=?1,dd_soul_traverse_point=?2,db_soul_traversing_edge=?4 WHERE id_character=?3`, at.axis, at.tp, j.id, at.edge)
 	return err
 }
 
@@ -412,8 +413,13 @@ func (j *walkJourney) traversed(ctx context.Context) error {
 
 // Switch_Area (msim_movement:2452) and Switch_Area_Test_Speed (:2533).
 func (j *walkJourney) switchArea(ctx context.Context, dir int, next walkingArea) (bool, error) {
-	if next.terrain != j.area.terrain {
-		if sp := j.speed(next); sp.standstill || sp.total < float64(j.minSpeed-2) {
+	opposite := (dir+3)%8 + 1
+	if next.terrain != j.area.terrain || next.waterForm()&(1<<(opposite-1)) != 0 {
+		ok, err := j.canEnter(ctx, next, opposite)
+		if err != nil {
+			return false, err
+		}
+		if !ok {
 			j.result = 2
 			level := 1
 			if j.minSpeed > -10 {
@@ -432,18 +438,17 @@ func (j *walkJourney) switchArea(ctx context.Context, dir int, next walkingArea)
 	// Relocate_GObject_with_Text and Relocate_GOB_Kernel. The kernel also
 	// zeroes the building, dungeon, group and habitation fields; walkTraveler
 	// only admits travelers whose fields are already zero.
-	opposite := (dir+3)%8 + 1
 	query := `UPDATE tkey_character SET fi_body_map=?1,fi_body_x_coord=?2,fi_body_y_coord=?3,fi_soul_map=?1,fi_soul_x_coord=?2,fi_soul_y_coord=?3,
- dy_move_direction=?4,dy_soul_move_direction=?4,dy_half_axis=?5,dy_soul_half_axis=?5,dd_traverse_point=1,dd_soul_traverse_point=1,db_is_fleet=0,db_soul_traversing_edge=0
+ dy_move_direction=?4,dy_soul_move_direction=?4,dy_half_axis=?5,dy_soul_half_axis=?5,dd_traverse_point=1,dd_soul_traverse_point=1,db_is_fleet=?7,db_soul_traversing_edge=?7
  WHERE id_character=?6`
 	if j.party != nil {
 		// Only the parent changes area. Bodies, souls and units retain their containers.
-		query = `UPDATE tkey_group SET fi_map=?1,fi_x_coord=?2,fi_y_coord=?3,dy_move_direction=?4,dy_half_axis=?5,dd_traverse_point=1,db_is_fleet=0 WHERE id_group=?6`
+		query = `UPDATE tkey_group SET fi_map=?1,fi_x_coord=?2,fi_y_coord=?3,dy_move_direction=?4,dy_half_axis=?5,dd_traverse_point=1,db_is_fleet=?7 WHERE id_group=?6`
 	}
-	_, err := j.db.ExecContext(ctx, query, j.world, next.x, next.y, dir, opposite, j.id)
+	_, err := j.db.ExecContext(ctx, query, j.world, next.x, next.y, dir, opposite, j.id, j.fleet)
 	if err != nil {
 		return false, err
 	}
-	j.sal, j.area = travelSAL{opposite, 1}, next
+	j.sal, j.area = travelSAL{opposite, 1, j.fleet}, next
 	return true, j.traversed(ctx)
 }

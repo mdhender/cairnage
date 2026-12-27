@@ -12,21 +12,27 @@ import (
 	"strings"
 )
 
-// Is_Same_Subarea_Location (mstd_terrain_and_area:746) off the edge.
+// Is_Same_Subarea_Location (mstd_terrain_and_area:746).
 func walkSame(a, b travelSAL) bool {
-	return sameSubarea(subareaLocation{axis: a.axis, point: a.tp}, subareaLocation{axis: b.axis, point: b.tp})
+	return sameSubarea(subareaLocation{axis: a.axis, point: a.tp, edge: a.edge}, subareaLocation{axis: b.axis, point: b.tp, edge: b.edge})
 }
 
 // Subarea_Route_Node_to_SAL: node 0 is the center, 1–8 the half-axis ends.
 func walkNode(node int) travelSAL {
 	if node == 0 {
-		return travelSAL{1, 0}
+		return travelSAL{axis: 1}
 	}
-	return travelSAL{node, 1}
+	return travelSAL{axis: node, tp: 1}
 }
 
-// Neighbor_Direction_of_SAL off the edge.
+// Neighbor_Direction_of_SAL (mstd_terrain_and_area:1112).
 func walkNeighbor(a travelSAL) int {
+	if a.edge {
+		if a.axis%2 == 0 && 1-a.tp > negligibleTraversePoint || a.tp <= negligibleTraversePoint {
+			return a.axis%8 + 1
+		}
+		return a.axis
+	}
 	if a.tp > 0 {
 		return a.axis
 	}
@@ -41,49 +47,68 @@ func walkAxisLength(axis int) float64 {
 	return .5
 }
 
-// Subarea_Distance (mstd_terrain_and_area:1151) off the edge.
+// Subarea_Distance (mstd_terrain_and_area:1151).
 func walkDistance(a, b travelSAL) float64 {
 	switch {
 	case walkSame(a, b):
 		return 0
 	case a.axis == b.axis:
+		if a.edge {
+			return math.Abs(a.tp-b.tp) * .5
+		}
 		return math.Abs(a.tp-b.tp) * walkAxisLength(a.axis)
 	case 0 < a.tp && a.tp < 1:
+		if a.edge {
+			return a.tp * .5
+		}
 		if b.tp == 0 {
 			return a.tp * walkAxisLength(a.axis)
 		}
 		return (1 - a.tp) * walkAxisLength(a.axis)
 	case 0 < b.tp && b.tp < 1:
+		if b.edge {
+			return b.tp * .5
+		}
 		if a.tp == 0 {
 			return b.tp * walkAxisLength(b.axis)
 		}
 		return (1 - b.tp) * walkAxisLength(b.axis)
-	case a.tp == 0:
+	case a.tp == 0 && !a.edge:
 		return walkAxisLength(walkNeighbor(b))
-	case b.tp == 0:
+	case b.tp == 0 && !b.edge:
 		return walkAxisLength(walkNeighbor(a))
 	}
 	return .5
 }
 
+// Common_Axis_of_2_Nodes and Determine_Terrain_to_Traverse (:1688–1755).
+func commonAxis(start, end travelSAL) travelSAL {
+	switch {
+	case start.axis == end.axis && start.edge == end.edge:
+		return start
+	case 0 < start.tp && start.tp < 1:
+		return start
+	case 0 < end.tp && end.tp < 1:
+		return end
+	}
+	x, y := walkNeighbor(start), walkNeighbor(end)
+	if x == 0 || y == 0 {
+		return walkNode(max(x, y))
+	}
+	if abs(x-y) == 7 {
+		return travelSAL{axis: 8, edge: true}
+	}
+	return travelSAL{axis: min(x, y), edge: true}
+}
+
 // The point reached when time runs out (Move_to_Subarea_Execute:1574–1608).
 func walkReached(start, end travelSAL, fraction float64) travelSAL {
-	var at travelSAL
-	switch {
-	case start.axis == end.axis:
-		at.axis = start.axis
-	case 0 < start.tp && start.tp < 1:
-		at.axis = start.axis
-	case 0 < end.tp && end.tp < 1:
-		at.axis = end.axis
-	default: // Common_Axis_of_2_Nodes through the center
-		at.axis = max(walkNeighbor(start), walkNeighbor(end))
-	}
+	at := commonAxis(start, end)
 	point := func(a travelSAL) float64 {
 		switch {
-		case a.tp == 0:
+		case a.tp == 0 && !a.edge:
 			return 0
-		case a.axis == at.axis:
+		case a.axis == at.axis && a.edge == at.edge:
 			return a.tp
 		case a.tp == 1:
 			return 0
@@ -95,10 +120,10 @@ func walkReached(start, end travelSAL, fraction float64) travelSAL {
 	return at
 }
 
-// Move_to_Subarea_Load_Travel_Time_Matrix (msim_movement:1241) without
-// water edges, and Move_to_Subarea_Dijkstra_Calc (:1384). Nodes 0–8 are
+// Move_to_Subarea_Load_Travel_Time_Matrix (msim_movement:1241)
+// and Move_to_Subarea_Dijkstra_Calc (:1384). Nodes 0–8 are
 // the subarea points, 9 the start and 10 the target.
-func walkDijkstra(start, target travelSAL, speed float64) ([]int, bool) {
+func walkDijkstra(start, target travelSAL, speed float64, edges [8]waterEdge) ([]int, bool) {
 	const none = -1.
 	var m [11][11]float64
 	for i := range m {
@@ -108,6 +133,10 @@ func walkDijkstra(start, target travelSAL, speed float64) ([]int, bool) {
 		m[i][i] = 0
 	}
 	for i := 1; i <= 8; i++ {
+		if v := edges[i-1].speed; v > 0 {
+			k := i%8 + 1
+			m[i][k], m[k][i] = .5/v, .5/v
+		}
 		if speed > 0 {
 			m[0][i] = walkAxisLength(i) / speed
 			m[i][0] = m[0][i]
@@ -115,11 +144,18 @@ func walkDijkstra(start, target travelSAL, speed float64) ([]int, bool) {
 	}
 	connect := func(node int, a travelSAL) {
 		switch {
-		case a.tp <= negligibleTraversePoint:
+		case !a.edge && a.tp <= negligibleTraversePoint:
 			m[0][node], m[node][0] = 0, 0
-		case 1-a.tp <= negligibleTraversePoint:
+		case a.tp <= negligibleTraversePoint || 1-a.tp <= negligibleTraversePoint:
 			k := walkNeighbor(a)
 			m[k][node], m[node][k] = 0, 0
+		case a.edge:
+			k, l := a.axis%8+1, a.axis
+			if v := edges[l-1].speed; v > 0 {
+				m[k][node], m[l][node] = a.tp*.5/v, (1-a.tp)*.5/v
+				m[node][k], m[node][l] = m[k][node], m[l][node]
+			}
+			m[k][l], m[l][k] = none, none
 		default:
 			k := a.axis
 			if speed > 0 {
@@ -134,9 +170,12 @@ func walkDijkstra(start, target travelSAL, speed float64) ([]int, bool) {
 	connect(10, target)
 	if walkSame(start, target) {
 		m[9][10], m[10][9] = 0, 0
-	} else if start.axis == target.axis {
+	} else if start.axis == target.axis && start.edge == target.edge {
 		// The direct link omits the speed; the execution recomputes time (#119).
 		m[9][10] = walkAxisLength(target.axis) * math.Abs(start.tp-target.tp)
+		if target.edge {
+			m[9][10] = .5 * math.Abs(start.tp-target.tp)
+		}
 		m[10][9] = m[9][10]
 	}
 	var used [11]float64

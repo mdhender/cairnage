@@ -253,10 +253,72 @@ func TestPartyTravelRefusal(t *testing.T) {
 	}
 }
 
+// The road adds one category. On the first day the party covers 37.3124
+// instead of 26.3839 km. Refusing tolls changes neither speed nor money.
+func TestPartyRoadAcrossDays(t *testing.T) {
+	for _, tc := range []struct{ name, line, first, row, time string }{
+		{"default", `myr_MOVe('g#31','33')`, "5/7 0.268756 2", "- 1 1", "0.942377"},
+		{"no tolls", `myr_MOVe('g#31','33',,,,,,,True,False)`, "5/7 0.268756 2", "- 1 0", "0.942377"},
+		{"avoid", `myr_MOVe('g#31','33',,,,,,,False,False)`, "4/3 0.638388 1", "3 0 0", "0.587138"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := restSimulation(t, partyFixture+`
+ UPDATE tkey_area SET dy_roads=iif(id_x_coord=3,4,64);
+ INSERT INTO tkey_item(id_item,dn_weight,db_money,dn_money_value) VALUES(905,1,1,1);
+ INSERT INTO trel_group_x_item(fi_group,fi_item,dl_amount) VALUES(31,905,12);`)
+			o := executionOrder{position: 11, code: "MOV", line: tc.line}
+			if r := travelDay(t, s, &o); r.status != 4 || !strings.Contains(reportText(t, s, r.report), "followed the road east") {
+				t.Fatalf("%+v", r)
+			}
+			checkValue(t, s.db, `SELECT printf('%d/%d %.6f %d',fi_x_coord,dy_half_axis,dd_traverse_point,di_speed_selected) FROM tkey_group WHERE id_group=31`, tc.first)
+			checkValue(t, s.db, `SELECT printf('%s %d %d',coalesce(ds_step_directions,'-'),db_use_roads,db_pay_tolls) FROM tdta_movement WHERE fi_group=31`, tc.row)
+			if _, err := s.db.Exec(`UPDATE tkey_character SET dn_time_left=1 WHERE id_character=22`); err != nil {
+				t.Fatal(err)
+			}
+			if r := travelDay(t, s, &o); r.status != 7 || r.actor.x != 5 {
+				t.Fatalf("%+v", r)
+			}
+			checkValue(t, s.db, `SELECT printf('%.6f',dn_time_left) FROM tkey_character WHERE id_character=22`, tc.time)
+			checkValue(t, s.db, `SELECT dl_amount FROM trel_group_x_item WHERE fi_group=31 AND fi_item=905`, "12")
+		})
+	}
+}
+
+func TestTravelCrossings(t *testing.T) {
+	// A west bank triggers the speed check even on identical terrain.
+	// A ford neither overrides a refusal nor is required to cross (#133).
+	for _, tc := range []struct {
+		name, extra, line, state string
+		status                   int
+	}{
+		{"no ford", "", `myr_MOVe('c#21','3',4)`, "4/8 1 0 1 0 0.600000 -10", 7},
+		{"ford", `UPDATE tkey_area SET dy_fords=64 WHERE id_x_coord=4;`, `myr_MOVe('c#21','3',5)`, "3/8 3 1 3 0 0.800000 -10", 2},
+		{"wrong bank", `UPDATE tkey_area SET dy_river_sides=1 WHERE id_x_coord=4;`, `myr_MOVe('c#21','3',5)`, "4/8 1 0 1 0 0.600000 -10", 7},
+		{"special letter", "", `myr_MOVe('c#21','p')`, "3/8 1 0 1 0 1.000000 -10", 2},
+		{"unknown mode", "", `myr_MOVe('c#21','3',,99)`, "3/8 1 0 1 0 1.000000 -10", 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := restSimulation(t, travelFixture+`
+ UPDATE tkey_map SET dn_area_size=20;
+ UPDATE tkey_area SET fi_terrain_type=2,dy_river_sides=8 WHERE id_x_coord=4;
+ INSERT INTO trel_area_special_connection(fi_area1_x_coord,fi_area1_y_coord,fi_area2_x_coord,fi_area2_y_coord) VALUES(3,8,5,8);`+tc.extra)
+			o := executionOrder{position: 11, code: "MOV", line: tc.line}
+			if r := travelDay(t, s, &o); r.status != tc.status {
+				t.Fatalf("%+v", r)
+			}
+			checkValue(t, s.db, travelState, tc.state)
+			checkValue(t, s.db, travelRow, "none")
+			checkValue(t, s.db, `SELECT dn_today_passages FROM trel_area_special_connection`, "0")
+		})
+	}
+}
+
 // A route through unported terrain is refused before anyone moves; on a
 // later day the journey ends instead of continuing.
 func TestActionTravelBlockedRoute(t *testing.T) {
-	s := restSimulation(t, travelFixture+`UPDATE tkey_area SET dy_roads=1 WHERE id_x_coord=5;`)
+	const fixture = travelFixture + `INSERT INTO tfix_terrain_type(id_terrain_type,db_current) VALUES(16,1);`
+	const current = `UPDATE tkey_area SET fi_terrain_type=16 WHERE id_x_coord=5;`
+	s := restSimulation(t, fixture+current)
 	o := executionOrder{position: 11, code: "MOV", line: `myr_MOVe('c#21','33')`}
 	r := travelDay(t, s, &o)
 	if r.status != 2 || r.report == 0 || !strings.Contains(reportText(t, s, r.report), "reaches (5,8)") {
@@ -265,12 +327,12 @@ func TestActionTravelBlockedRoute(t *testing.T) {
 	checkValue(t, s.db, travelState, "3/8 1 0 1 0 1.000000 -10")
 	checkValue(t, s.db, travelRow, "none")
 
-	s = restSimulation(t, travelFixture)
+	s = restSimulation(t, fixture)
 	o = executionOrder{position: 11, code: "MOV", line: `myr_MOVe('c#21','33')`}
 	if r := travelDay(t, s, &o); r.status != 4 {
 		t.Fatalf("day 1: %+v", r)
 	}
-	if _, err := s.db.Exec(`UPDATE tkey_area SET dy_river_sides=1 WHERE id_x_coord=5`); err != nil {
+	if _, err := s.db.Exec(current); err != nil {
 		t.Fatal(err)
 	}
 	r = travelDay(t, s, &o)
@@ -398,10 +460,7 @@ func TestActionTravelOverload(t *testing.T) {
 
 func TestActionTravelUnsupported(t *testing.T) {
 	for _, tc := range []struct{ line, extra, text string }{
-		{`myr_MOVe('c#21','3',,2)`, ``, "support only walking"},
 		{`myr_MOVe('c#21','3',,,,False)`, ``, "Refusing night travel"},
-		{`myr_MOVe('c#21','3')`, `INSERT INTO tkey_item(id_item,dn_weight,fi_travel_mode) VALUES(902,400,1);
- INSERT INTO trel_character_x_item(fi_character,fi_item,dl_amount) VALUES(21,902,1);`, "without mounts"},
 		{`myr_MOVe('c#21','3')`, `UPDATE tkey_character SET db_hospitalized=1 WHERE id_character=21;`, "cannot travel while"},
 	} {
 		s := restSimulation(t, travelFixture+tc.extra)

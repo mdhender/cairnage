@@ -68,8 +68,7 @@ func TestActionMoveFailures(t *testing.T) {
 		status           int
 	}{
 		{"invalid", "9", "", 2}, {"map edge", "3", `UPDATE tkey_map SET dl_max_x=3;`, 2},
-		{"missing area", "1", "", 1}, {"road", "3", `UPDATE tkey_area SET dy_roads=1 WHERE id_x_coord=4;`, 2},
-		{"river", "3", `UPDATE tkey_area SET dy_river_sides=1 WHERE id_x_coord=3;`, 2},
+		{"missing area", "1", "", 1},
 		{"group", "3", `UPDATE tkey_character SET fi_group=31,fi_soul_in_group=31,fi_body_map=0,fi_soul_map=0 WHERE id_character=21;`, 2},
 		{"standstill", "3", `UPDATE tkey_character SET dd_current_freshness=0 WHERE id_character=21;`, 5},
 	} {

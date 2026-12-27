@@ -142,6 +142,19 @@ func (s *simulation) travel(ctx context.Context, o executionOrder, r orderResult
 		}
 		rec.minSpeed = optionalLong(args, 2, -10)
 		rec.mode = optionalLong(args, 3, 0)
+		// Write_To_Record catches unknown modes in the wrapper. SQLite's
+		// corresponding trigger rolls back the whole day, so check first.
+		if rec.mode != 0 {
+			var known bool
+			if err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM tfix_travel_mode WHERE id_travel_mode=?)`, rec.mode).Scan(&known); err != nil {
+				return r, err
+			}
+			if !known {
+				s.record(ctx, true, "morg_player_order_code: "+playerActions[o.code].routine, fmt.Sprintf("Unknown travel mode %d", rec.mode))
+				r.status = 1
+				return r, nil
+			}
+		}
 		rec.enforce = optionalBool(args, 4, false)
 		if !optionalMissing(args, 5) {
 			night := optionalBool(args, 5, false)
@@ -163,6 +176,7 @@ func (s *simulation) travel(ctx context.Context, o executionOrder, r orderResult
 		}
 	}
 	j.minSpeed, j.night = rec.minSpeed, rec.night
+	j.mode, j.enforce, j.useRoads, j.preferLeft = rec.mode, rec.enforce, rec.roads, rec.left
 	en, de, err := j.walkTraveler(ctx, people, rec)
 	if err == nil && en == "" {
 		en, de, err = s.walkRoute(ctx, j, rec.steps)
@@ -242,9 +256,6 @@ func (s *simulation) travelRecord(ctx context.Context, column string, id int) (*
 
 // Load_Travel_Data: the map and travel options apply to the entire party.
 func (j *walkJourney) walkTraveler(ctx context.Context, people []restMember, rec *travelRecord) (string, string, error) {
-	if rec.mode != 0 && rec.mode != 1 {
-		return "MOVT and MOV support only walking (travel mode 1).", "MOV und MOVT unterstützen nur das Gehen (Fortbewegungsart 1).", nil
-	}
 	if rec.night != nil && !*rec.night {
 		// Speed_Calculation exits the period loop before the day period
 		// and then uses the stale speed copied from the previous
@@ -253,10 +264,10 @@ func (j *walkJourney) walkTraveler(ctx context.Context, people []restMember, rec
 	}
 	err := j.db.QueryRowContext(ctx, `WITH calendar AS (SELECT sum(di_number_of_days) year FROM tfix_month WHERE id_month>0)
  SELECT m.dn_area_size,pl.dn_chaos_level,coalesce(((?1+dl_scenario_starting_day-2)%year)*12/year+1,0),
- coalesce((SELECT dn_overload_per_speed_penalty FROM tfix_travel_mode WHERE id_travel_mode=1),0),m.dl_min_x,m.dl_max_x,m.dl_min_y,m.dl_max_y
+ m.dl_min_x,m.dl_max_x,m.dl_min_y,m.dl_max_y
  FROM tkey_map m JOIN tkey_plane pl ON id_plane=m.fi_plane CROSS JOIN calendar JOIN tkey_Mystic_Realms_scenario ON id_scenario=?2
  WHERE id_map=?3 AND m.fi_game=?4 AND pl.db_material AND m.dn_area_size>0`, j.date, j.scenario, j.world, j.game).
-		Scan(&j.side, &j.planeChaos, &j.season, &j.overload, &j.minX, &j.maxX, &j.minY, &j.maxY)
+		Scan(&j.side, &j.planeChaos, &j.season, &j.minX, &j.maxX, &j.minY, &j.maxY)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "Walking requires an area on the material plane.", "Gehen erfordert ein Gebiet der materiellen Ebene.", nil
 	}
@@ -265,8 +276,8 @@ func (j *walkJourney) walkTraveler(ctx context.Context, people []restMember, rec
 	}
 	var en, de string
 	if j.r.actor.kind == restGroup {
-		err = j.db.QueryRowContext(ctx, `SELECT dy_half_axis,dd_traverse_point FROM tkey_group WHERE id_group=? AND fi_map=?
- AND NOT (fi_parent_group OR fi_building OR fi_habitation OR fi_dungeon OR fi_dungeon_level OR db_is_fleet) AND dy_half_axis BETWEEN 1 AND 8 AND dd_traverse_point BETWEEN 0 AND 1`, j.id, j.world).Scan(&j.sal.axis, &j.sal.tp)
+		err = j.db.QueryRowContext(ctx, `SELECT dy_half_axis,dd_traverse_point,db_is_fleet FROM tkey_group WHERE id_group=? AND fi_map=?
+ AND NOT (fi_parent_group OR fi_building OR fi_habitation OR fi_dungeon OR fi_dungeon_level) AND dy_half_axis BETWEEN 1 AND 8 AND dd_traverse_point BETWEEN 0 AND 1`, j.id, j.world).Scan(&j.sal.axis, &j.sal.tp, &j.fleet)
 		if errors.Is(err, sql.ErrNoRows) || err == nil && len(people) == 0 {
 			return "Only nonempty groups standing directly in an area can walk.", "Nur nichtleere Gruppen direkt in einem Gebiet können gehen.", nil
 		}
@@ -280,7 +291,11 @@ func (j *walkJourney) walkTraveler(ctx context.Context, people []restMember, rec
 	if err != nil || en != "" {
 		return en, de, err
 	}
+	if en, de, err = j.loadTransport(ctx, people); err != nil || en != "" {
+		return en, de, err
+	}
 	err = j.loadWalkingArea(ctx, &j.area)
+	j.sal.edge = j.fleet && !j.area.water
 	if errors.Is(err, sql.ErrNoRows) {
 		return "Area or walking data is missing.", "Gebiets- oder Reisedaten fehlen.", nil
 	}
@@ -289,8 +304,8 @@ func (j *walkJourney) walkTraveler(ctx context.Context, people []restMember, rec
 
 func (j *walkJourney) loadWalker(ctx context.Context, p restMember) (string, string, error) {
 	s := j.simulation
-	unsupported := "Solo walking requires a single character directly in an area on the material plane, wearing travel equipment, without mounts, scouting or charting utensils, mutations, other travel modes or night vision for night travel."
-	unsupportedDe := "Alleinreisen erfordern einen einzelnen Charakter direkt in einem Gebiet der materiellen Ebene, in Reiseausrüstung, ohne Reittiere, Späh- oder Kartenwerkzeuge, Mutationen, andere Fortbewegungsarten oder Nachtsicht bei Nachtreisen."
+	unsupported := "Solo travel requires a character directly in an area on the material plane, wearing travel equipment, without scouting or charting utensils, mutations or night vision for night travel."
+	unsupportedDe := "Alleinreisen erfordern einen einzelnen Charakter direkt in einem Gebiet der materiellen Ebene, in Reiseausrüstung, ohne Späh- oder Kartenwerkzeuge, Mutationen oder Nachtsicht bei Nachtreisen."
 	var simple, blocked bool
 	var standard, constitution float64
 	var axis, equipment int
@@ -300,20 +315,18 @@ func (j *walkJourney) loadWalker(ctx context.Context, p restMember) (string, str
  iif(c.fi_origin_habitation>0,-coalesce(h.fi_region,0),c.fi_origin_region),coalesce(c.dy_half_axis,1),coalesce(c.dd_traverse_point,0),
  coalesce((SELECT di_speed_bonus FROM tdta_character_duty JOIN tfix_duty_type ON id_duty_type=fi_duty_type WHERE fi_character=?1),0),
  coalesce((SELECT NOT db_ignore_physical_handicap FROM tfix_skill WHERE id_skill=37),1),coalesce((SELECT NOT db_ignore_physical_handicap FROM tfix_skill WHERE id_skill=7),1),
- c.fi_body_map=?3 AND NOT (c.db_separated_soul OR c.db_soul_materializing OR c.db_is_fleet OR c.db_soul_traversing_edge
+ c.db_is_fleet,c.fi_body_map=?3 AND c.db_is_fleet=c.db_soul_traversing_edge AND NOT (c.db_separated_soul OR c.db_soul_materializing
  OR c.fi_group OR c.fi_soul_in_group OR c.fi_building OR c.fi_soul_in_building OR c.fi_habitation OR c.fi_soul_in_habitation OR c.fi_dungeon OR c.fi_soul_in_dungeon)
  AND coalesce(c.fi_current_equipment,0)=coalesce(c.fi_travel_equipment,0) AND c.dn_strength>0 AND c.dn_constitution>0 AND coalesce(r.dn_constitution,3)>0
  AND c.dd_traverse_point BETWEEN 0 AND 1 AND c.dy_half_axis BETWEEN 1 AND 8 AND c.dd_current_soul_health>0
  AND NOT EXISTS(SELECT 1 FROM trel_character_x_mutation WHERE fi_character=?1 OR fi_possessing_character=?1)
- AND NOT EXISTS(SELECT 1 FROM trel_character_x_item x JOIN tkey_item i ON id_item=fi_item WHERE fi_character=?1 AND i.fi_travel_mode>0)
  AND NOT EXISTS(SELECT 1 FROM trel_skill_utensil u JOIN trel_character_x_item x ON x.fi_item=u.fi_item WHERE x.fi_character=?1 AND u.fi_skill IN (7,37) AND u.fi_location_restriction IN (0,4))
- AND NOT EXISTS(SELECT 1 FROM trel_race_travel_speed WHERE fi_race=c.fi_race AND fi_travel_mode<>1)
  AND NOT (?2 AND EXISTS(SELECT 1 FROM trel_character_x_special_ability WHERE fi_character=?1 AND fi_special_ability=6)),
  c.db_imprisoned OR c.db_hospitalized OR c.db_enslaved OR c.dd_current_health<=0
  FROM tkey_character c JOIN tkey_race r ON id_race=c.fi_race LEFT JOIN tkey_habitation h ON id_habitation=c.fi_origin_habitation
  WHERE id_character=?1`, p.id, j.night != nil, j.world).
 		Scan(&j.race, &j.nocturnal, &j.stealth, &standard, &constitution, &equipment, &j.strength,
-			&j.home, &axis, &j.sal.tp, &j.duty, &phys37, &phys7, &simple, &blocked)
+			&j.home, &axis, &j.sal.tp, &j.duty, &phys37, &phys7, &j.fleet, &simple, &blocked)
 	if errors.Is(err, sql.ErrNoRows) {
 		return unsupported, unsupportedDe, nil
 	}
@@ -336,9 +349,6 @@ func (j *walkJourney) loadWalker(ctx context.Context, p restMember) (string, str
 	if j.hindrance, err = s.currentHindranceFactor(ctx, p.id, equipment); err != nil {
 		return "", "", err
 	}
-	if j.carried, _, err = s.walkCarried(ctx, p.id); err != nil {
-		return "", "", err
-	}
 	j.scoutLevel, err = s.walkSkill(ctx, p.id, 37)
 	if err == nil {
 		j.chartLevel, err = s.walkSkill(ctx, p.id, 7)
@@ -353,8 +363,8 @@ func (s *simulation) walkRoute(ctx context.Context, j *walkJourney, steps string
 	area := j.area
 	for i := 0; ; i++ {
 		if !area.simple {
-			return fmt.Sprintf("The route reaches (%d,%d), which has roads, rivers, coasts, currents, frozen water or special connections that MOV and MOVT cannot yet traverse.", area.x, area.y),
-				fmt.Sprintf("Die Route erreicht (%d,%d) mit Straßen, Flüssen, Küsten, Strömungen, Eis oder Sonderverbindungen, die MOV und MOVT noch nicht durchqueren können.", area.x, area.y), nil
+			return fmt.Sprintf("The route reaches (%d,%d), where currents or travel data are unsupported.", area.x, area.y),
+				fmt.Sprintf("Die Route erreicht (%d,%d) mit nicht unterstützten Strömungen oder Reisedaten.", area.x, area.y), nil
 		}
 		if i >= len(steps) || steps[i] < '1' || steps[i] > '8' {
 			return "", "", nil
@@ -398,33 +408,17 @@ func (s *simulation) walkSkill(ctx context.Context, character, skill int) (float
 	return level * utensils, err
 }
 
-// Get_Area_Data, Set_Terrain_Speed_Bonus and Set_Travel_Mode_Data.
+// Get_Area_Data (msim_movement:4721).
 func (j *walkJourney) loadWalkingArea(ctx context.Context, a *walkingArea) error {
-	races := []int{j.race}
-	if j.party != nil {
-		races = j.party.races
-		a.speeds = make(map[int]float64, len(races))
-	}
-	for _, race := range races {
-		err := j.db.QueryRowContext(ctx, `SELECT t.id_terrain_type,a.fi_region,coalesce(r.db_wilderness,0),t.dn_sight_range,a.dn_current_weather,
+	return j.db.QueryRowContext(ctx, `SELECT terrain.id_terrain_type,a.fi_region,coalesce(r.db_wilderness,0),t.dn_sight_range,a.dn_current_weather,
  coalesce(t.ds_terrain_type_name,''),coalesce(t.ds_terrain_type_name_german,t.ds_terrain_type_name,''),coalesce(t.ds_going_in_name,t.ds_terrain_type_name,''),coalesce(t.ds_going_in_name_german,t.ds_terrain_type_name_german,''),
- t.fi_terrain_type_category=1 AND t.id_terrain_type>0 AND NOT (a.fi_coastal_form OR a.dy_roads OR a.dy_river_entries OR a.dy_river_exits OR a.dy_river_sides OR a.dy_fords OR t.db_current
- OR (t.fi_frozen_terrain_type>0 AND coalesce(z.fi_temperature,0)<=2) OR m.db_aerial OR m.db_aquatic OR m.db_etheral OR m.dn_random_speed_variation<>1)
- AND NOT EXISTS(SELECT 1 FROM trel_area_special_connection WHERE (fi_area1_map,fi_area1_x_coord,fi_area1_y_coord)=(?1,?2,?3) OR (fi_area2_map,fi_area2_x_coord,fi_area2_y_coord)=(?1,?2,?3)),
- v.di_standard_speed+coalesce(b.di_speed_bonus,0)+iif(m.db_ignore_terrain_costs,0,t.di_movement_cost)+coalesce(temp.di_movement_cost,0)
- +iif(a.dn_current_weather<m.dn_bad_weather_threshold,m.dn_bad_weather_speed_bonus,0)
+ a.dy_roads,a.dy_river_entries,a.dy_river_exits,a.dy_river_sides,a.dy_fords,a.fi_coastal_form,a.db_landing_possible,a.db_river_navigable,
+ terrain.fi_terrain_type_category<>1,coalesce(z.fi_temperature,0)<=2,t.di_movement_cost,coalesce(temp.di_movement_cost,0),t.id_terrain_type>0 AND NOT t.db_current
  FROM tkey_area a JOIN tfix_terrain_type t ON t.id_terrain_type=a.fi_terrain_type LEFT JOIN tkey_region r ON r.id_region=a.fi_region
- JOIN trel_race_travel_speed v ON v.fi_race=?4 AND v.fi_travel_mode=1 JOIN tfix_travel_mode m ON m.id_travel_mode=v.fi_travel_mode
- LEFT JOIN trel_race_terrain_speed_bonus b ON b.fi_race=?4 AND b.fi_terrain_type=a.fi_terrain_type AND b.fi_travel_mode=1
- LEFT JOIN trel_climate_zone_x_season z ON z.fi_climate_zone=a.fi_climate_zone AND z.fi_season=?5 LEFT JOIN tfix_temperature temp ON temp.id_temperature=z.fi_temperature
- WHERE a.fi_map=?1 AND a.id_x_coord=?2 AND a.id_y_coord=?3`, j.world, a.x, a.y, race, j.season).
-			Scan(&a.terrain, &a.region, &a.wilderness, &a.sight, &a.weather, &a.en, &a.de, &a.enIn, &a.deIn, &a.simple, &a.speed)
-		if err != nil {
-			return err
-		}
-		if j.party != nil {
-			a.speeds[race] = a.speed
-		}
-	}
-	return nil
+ LEFT JOIN trel_climate_zone_x_season z ON z.fi_climate_zone=a.fi_climate_zone AND z.fi_season=?4 LEFT JOIN tfix_temperature temp ON temp.id_temperature=z.fi_temperature
+ JOIN tfix_terrain_type terrain ON terrain.id_terrain_type=iif(t.fi_frozen_terrain_type>0 AND coalesce(z.fi_temperature,0)<=2,t.fi_frozen_terrain_type,t.id_terrain_type)
+ WHERE a.fi_map=?1 AND a.id_x_coord=?2 AND a.id_y_coord=?3`, j.world, a.x, a.y, j.season).
+		Scan(&a.terrain, &a.region, &a.wilderness, &a.sight, &a.weather, &a.en, &a.de, &a.enIn, &a.deIn,
+			&a.roads, &a.entries, &a.exits, &a.sides, &a.fords, &a.coast, &a.landing, &a.navigable,
+			&a.water, &a.frozen, &a.cost, &a.temperature, &a.simple)
 }

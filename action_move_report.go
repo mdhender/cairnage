@@ -13,19 +13,23 @@ import (
 // Even on dry land two failed charting rolls can invent roads or rivers.
 // chart is the walker's effective charting skill.
 func (s *simulation) walkExplored(ctx context.Context, report int, chart float64, a walkingArea, world int) error {
-	var known, landing, navigable bool
-	err := s.db.QueryRowContext(ctx, `SELECT db_landing_possible,db_river_navigable,EXISTS(SELECT 1 FROM tdta_report_area_explored
- WHERE fi_report=?1 AND fi_area_map=?2 AND fi_area_x_coord=?3 AND fi_area_y_coord=?4)
- FROM tkey_area WHERE fi_map=?2 AND id_x_coord=?3 AND id_y_coord=?4`, report, world, a.x, a.y).Scan(&landing, &navigable, &known)
+	var known bool
+	err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM tdta_report_area_explored
+ WHERE fi_report=?1 AND fi_area_map=?2 AND fi_area_x_coord=?3 AND fi_area_y_coord=?4)`, report, world, a.x, a.y).Scan(&known)
 	if err != nil || known {
 		return err
 	}
-	var roads, entries, exits, sides, fords, coast int
-	if s.chartFailures(chart, 1) == 2 {
+	landing, navigable := a.landing, a.navigable
+	roads, entries, exits, sides, fords, coast := a.roads, a.entries, a.exits, a.sides, a.fords, a.coast
+	switch s.chartFailures(chart, 1) {
+	case 1:
+		roads = 0
+	case 2:
 		roads = s.random.IntN(256)
 	}
 	switch s.chartFailures(chart, 2) {
 	case 1:
+		entries, exits, sides, fords = 0, 0, 0, 0
 		navigable = false
 	case 2:
 		entries, exits = s.random.IntN(256), s.random.IntN(256)
@@ -34,6 +38,7 @@ func (s *simulation) walkExplored(ctx context.Context, report int, chart float64
 	}
 	switch s.chartFailures(chart, 3) {
 	case 1:
+		coast = 0
 		landing = false
 	case 2:
 		forms, err := s.tradeRows(ctx, func(rows *sql.Rows, id *int) error { return rows.Scan(id) }, `SELECT id_coastal_form FROM tfix_coastal_form WHERE id_coastal_form>0 ORDER BY id_coastal_form`)
@@ -47,8 +52,8 @@ func (s *simulation) walkExplored(ctx context.Context, report int, chart float64
 	}
 	_, err = s.db.ExecContext(ctx, `INSERT INTO tdta_report_area_explored(fi_report,fi_area_map,fi_area_x_coord,fi_area_y_coord,id_module_date,
  fi_terrain_type,fi_region,fi_coastal_form,fi_appearance_text,fi_climate_zone,db_landing_possible,dy_river_entries,dy_river_exits,dy_river_sides,db_river_navigable,dy_fords,dy_roads,dn_current_weather)
- SELECT ?,fi_map,id_x_coord,id_y_coord,?,fi_terrain_type,fi_region,?,fi_appearance_text,fi_climate_zone,?,?,?,?,?,?,?,?
- FROM tkey_area WHERE fi_map=? AND id_x_coord=? AND id_y_coord=?`, report, s.date, coast, landing, entries, exits, sides, navigable, fords, roads, math.RoundToEven(a.weather*10)/10, world, a.x, a.y)
+ SELECT ?,fi_map,id_x_coord,id_y_coord,?,?,fi_region,?,fi_appearance_text,fi_climate_zone,?,?,?,?,?,?,?,?
+ FROM tkey_area WHERE fi_map=? AND id_x_coord=? AND id_y_coord=?`, report, s.date, a.terrain, coast, landing, entries, exits, sides, navigable, fords, roads, math.RoundToEven(a.weather*10)/10, world, a.x, a.y)
 	return err
 }
 

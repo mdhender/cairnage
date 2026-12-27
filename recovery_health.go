@@ -47,10 +47,10 @@ func (w *recoveryWorker) soldierAttributes(ctx context.Context, m *recoveryMembe
 	}
 }
 
-func (w *recoveryWorker) regeneration(ctx context.Context, m *recoveryMember, ability int, flux float64) bool {
+func (s *simulation) hasSpecialAbility(ctx context.Context, m *recoveryMember, ability int, flux float64) bool {
 	// Has_Special_Ability tests magicalness independently for each source.
 	var active bool
-	err := w.db.QueryRowContext(ctx, `SELECT
+	err := s.db.QueryRowContext(ctx, `SELECT
  (NOT ?2 AND (?3 OR NOT db_magical_if_by_character) AND EXISTS (
  SELECT 1 FROM trel_character_x_special_ability WHERE fi_character=?4 AND fi_special_ability=?1 AND NOT db_momentarily_ineffective))
  OR (?5>0 AND (?3 OR NOT db_magical_if_by_race) AND EXISTS (
@@ -61,7 +61,7 @@ func (w *recoveryWorker) regeneration(ctx context.Context, m *recoveryMember, ab
  (SELECT fi_mutation FROM trel_character_x_mutation WHERE fi_character=?4)))))
  FROM tfix_special_ability WHERE id_special_ability=?1`, ability, m.soldier, flux > 0, m.id, m.race, m.mutation).Scan(&active)
 	if err != nil {
-		w.record(ctx, true, "mstd_game_object: Has_Special_Ability", fmt.Sprintf("Special ability #%d: %v", ability, err))
+		s.record(ctx, true, "mstd_game_object: Has_Special_Ability", fmt.Sprintf("Special ability #%d: %v", ability, err))
 	}
 	return active
 }
@@ -90,7 +90,7 @@ func (w *recoveryWorker) resources(ctx context.Context, m *recoveryMember, money
 // Regain_Health uses Resume Next: errors here do not cancel the range.
 func (w *recoveryWorker) regainHealth(ctx context.Context, m *recoveryMember, a recoveryArea, inTown bool) {
 	rate := 1.
-	if !w.regeneration(ctx, m, 9, a.flux) {
+	if !w.hasSpecialAbility(ctx, m, 9, a.flux) {
 		rate = attributeEffect(m.constitution) / 40 * max(m.time, .25) * max(m.fresh, .1)
 		if !m.hospital {
 			rate *= .5
@@ -108,7 +108,7 @@ func (w *recoveryWorker) regainHealth(ctx context.Context, m *recoveryMember, a 
 		if m.poor {
 			rate *= .5
 		}
-		if w.regeneration(ctx, m, 8, a.flux) {
+		if w.hasSpecialAbility(ctx, m, 8, a.flux) {
 			rate *= 5
 		}
 	}

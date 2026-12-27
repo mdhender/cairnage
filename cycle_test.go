@@ -128,8 +128,9 @@ func TestOfflineTwoPositions(t *testing.T) {
 	}
 	world := filepath.Join(first, "world.db")
 	db := reopenCycle(t, world)
-	checkValue(t, db, `SELECT group_concat(fi_order||':'||fi_order_execution_status ORDER BY fi_position) FROM tdta_order_to_be_executed`, "ODDJ:7,MOV:7")
-	checkValue(t, db, `SELECT count(*) FROM tkey_Mystic_Realms_position WHERE dl_last_move_syntax_errors=1 AND abs(dd_last_move_size-1.1)<.001`, "2")
+	checkValue(t, db, `SELECT group_concat(fi_order||':'||fi_order_execution_status ORDER BY fi_position,id_order_to_be_executed) FROM tdta_order_to_be_executed`, "ODDJ:7,MOV:7,MOV:2")
+	checkValue(t, db, `SELECT dl_last_move_syntax_errors=1 AND abs(dd_last_move_size-1.1)<.001 FROM tkey_Mystic_Realms_position WHERE id_position=11`, "1")
+	checkValue(t, db, `SELECT dl_last_move_syntax_errors=0 AND dd_last_move_size=2 FROM tkey_Mystic_Realms_position WHERE id_position=12`, "1")
 	checkValue(t, db, `SELECT count(*) FROM trel_character_x_item WHERE fi_character=21 AND fi_item=1 AND dl_amount>0`, "1")
 	checkValue(t, db, `SELECT fi_body_x_coord=4 AND fi_soul_x_coord=4 AND dn_time_left<1 FROM tkey_character WHERE id_character=24`, "1")
 	report := func(dir, position string) string {
@@ -142,6 +143,7 @@ func TestOfflineTwoPositions(t *testing.T) {
 	}
 	work, walk := report(first, "11"), report(first, "12")
 	if !strings.Contains(work, "earned") || !strings.Contains(work, "unsupported order") || strings.Contains(work, "walked") ||
+		!strings.Contains(walk, "Not yours") || strings.Contains(work, "Not yours") ||
 		!strings.Contains(walk, "walked to (4,8)") || !strings.Contains(walk, "Sighted: Border") || strings.Contains(walk, "earned") {
 		t.Fatalf("unexpected private reports: %s\n%s", work, walk)
 	}

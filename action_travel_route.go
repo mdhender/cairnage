@@ -244,7 +244,7 @@ func walkCoordinates(text string, defaultMap int) (int, int, int, bool) {
 // myr_MOVe_To's target and Knows_How_To_Move_To_Target
 // (msim_character_actions:2476) for coordinates and objects of the same
 // position. It returns the steps, or done when the order has finished.
-func (s *simulation) travelTarget(ctx context.Context, o executionOrder, r *orderResult, p restMember, arg argument) (string, bool, error) {
+func (s *simulation) travelTarget(ctx context.Context, o executionOrder, r *orderResult, j *walkJourney, arg argument) (string, bool, error) {
 	unsupported := func() (string, bool, error) {
 		err := s.actionFeedback(ctx, o, r, "MOVT supports coordinates such as \"23/17\" or \"10/23/17\" and characters, groups or soldier units of the same position as targets.",
 			"MOVT unterstützt Koordinaten wie \"23/17\" oder \"10/23/17\" sowie Charaktere, Gruppen oder Soldateneinheiten derselben Position als Ziel.")
@@ -308,7 +308,7 @@ func (s *simulation) travelTarget(ctx context.Context, o executionOrder, r *orde
 		// cl_TEXT_KNOWS_MOVE_DOESNT_KNOW names a group with the character's
 		// ID (#117).
 		var en, de string
-		err := s.db.QueryRowContext(ctx, `SELECT coalesce(max(ds_group_name),''),coalesce(max(ds_group_name_german),max(ds_group_name),'') FROM tkey_group WHERE id_group=?`, p.id).Scan(&en, &de)
+		err := s.db.QueryRowContext(ctx, `SELECT coalesce(max(ds_group_name),''),coalesce(max(ds_group_name_german),max(ds_group_name),'') FROM tkey_group WHERE id_group=?`, j.id).Scan(&en, &de)
 		if err == nil {
 			err = s.orderText(ctx, o, r, 913, []any{"The " + en}, []any{"Die " + de})
 		}
@@ -316,7 +316,7 @@ func (s *simulation) travelTarget(ctx context.Context, o executionOrder, r *orde
 	}
 	if target.x == r.actor.x && target.y == r.actor.y {
 		r.status = 7
-		err := s.orderText(ctx, o, r, 914, []any{p.en}, []any{p.de})
+		err := s.orderText(ctx, o, r, 914, []any{j.en}, []any{j.de})
 		if err == nil {
 			s.record(ctx, false, "morg_player_order_execution: Reduce_GOBs_Time_Left", "Possibly no time used in the current character order")
 		}

@@ -22,6 +22,7 @@ var walkDirections = [8][2]string{{"north", "Norden"}, {"north-east", "Nordosten
 var walkZero = math.Pow(math.Sqrt2, -1400)
 
 type walkingArea struct {
+	speeds                       map[int]float64 // walking speed by race for a party
 	x, y, terrain, region        int
 	simple, wilderness           bool
 	speed, scout, sight, weather float64
@@ -38,14 +39,16 @@ type travelSAL struct {
 // walkSpeed is the result of Speed_Calculation. guided reports whether the
 // chosen period ran Transportation_Effect and Speed_Modifier_from_Guides.
 type walkSpeed struct {
+	chart             float64
 	total, scout, enc float64
 	standstill        bool
 	guided            bool
 }
 
-// walkJourney holds Total_Travel_Combination for one character.
+// walkJourney holds Total_Travel_Combination for a character or group.
 type walkJourney struct {
 	*simulation
+	party                                   *walkingParty
 	o                                       executionOrder
 	r                                       *orderResult
 	id, world, race, home, season, minSpeed int
@@ -61,11 +64,11 @@ type walkJourney struct {
 	days                                    float64
 	left                                    string
 	// ttc_main state that persists within one Movement_Main call.
-	scout, enc, total float64
-	standstill        bool
-	terrain, result   int
-	recalc, described bool
-	lastX, lastY      int
+	scout, enc, total, chart float64
+	standstill               bool
+	terrain, result          int
+	recalc, described        bool
+	lastX, lastY             int
 }
 
 func sqrtNonNegative(v float64) float64 { return math.Sqrt(max(v, 0)) }
@@ -88,7 +91,7 @@ func (j *walkJourney) say(ctx context.Context, en, de string) error {
 	return j.actionFeedback(ctx, j.o, j.r, en, de)
 }
 
-// Movement_Main (msim_movement:551) for a single walker.
+// Movement_Main (msim_movement:551) for travel on foot.
 func (j *walkJourney) movementMain(ctx context.Context, steps string) (int, error) {
 	j.simulation.chaos = j.planeChaos // Set_Chaos_Level
 	j.recalc, j.left = true, steps
@@ -158,8 +161,16 @@ func (j *walkJourney) movementMain(ctx context.Context, steps string) (int, erro
 	if moving {
 		speed = math.RoundToEven(j.total)
 	}
-	_, err = j.db.ExecContext(ctx, `UPDATE tkey_character SET db_currently_moving=?1,di_speed_selected=?2,db_soul_currently_moving=?1,di_soul_speed_selected=?2 WHERE id_character=?3`, moving, speed, j.id)
-	return status, err
+	return status, j.saveWalkSpeed(ctx, j.r.actor, moving, speed)
+}
+
+func (s *simulation) saveWalkSpeed(ctx context.Context, actor executor, moving bool, speed float64) error {
+	query := `UPDATE tkey_character SET db_currently_moving=?1,di_speed_selected=?2,db_soul_currently_moving=?1,di_soul_speed_selected=?2 WHERE id_character=?3`
+	if actor.kind == restGroup {
+		query = `UPDATE tkey_group SET db_currently_moving=?1,di_speed_selected=?2 WHERE id_group=?3`
+	}
+	_, err := s.db.ExecContext(ctx, query, moving, speed, actor.id)
+	return err
 }
 
 // Movement_Step_Intermediate (msim_movement:863) without river passages.
@@ -180,7 +191,7 @@ func (j *walkJourney) stepIntermediate(ctx context.Context, dir int) (bool, erro
 		}
 		return false, j.text(ctx, id, nil, nil)
 	}
-	err := j.loadWalkingArea(ctx, &next, j.world, j.race, j.season)
+	err := j.loadWalkingArea(ctx, &next)
 	if errors.Is(err, sql.ErrNoRows) {
 		j.record(ctx, true, "msim_movement: Movement_Step_Intermediate", fmt.Sprintf("Nonexistant area within map boundaries found while going %s from area %d/%d/%d", walkDirections[dir-1][0], j.world, j.area.x, j.area.y))
 		j.result = 1
@@ -195,9 +206,11 @@ func (j *walkJourney) stepIntermediate(ctx context.Context, dir int) (bool, erro
 	return j.switchArea(ctx, dir, next)
 }
 
-// Speed_Calculation (msim_movement:1828) with Transportation_Effect for a
-// lone character and Speed_Modifier_from_Guides with the walker as guide.
+// Speed_Calculation (msim_movement:1828). A lone walker is their own guide.
 func (j *walkJourney) speed(a walkingArea) walkSpeed {
+	if j.party != nil {
+		return j.partySpeed(a)
+	}
 	var period [2]walkSpeed // night, day
 	for i, night := range []bool{true, false} {
 		period[i].standstill = true
@@ -257,7 +270,7 @@ func (j *walkJourney) speed(a walkingArea) walkSpeed {
 func (j *walkJourney) apply(sp walkSpeed) {
 	j.total, j.standstill, j.terrain = sp.total, sp.standstill, j.area.terrain
 	if sp.guided {
-		j.scout, j.enc = sp.scout, sp.enc
+		j.scout, j.enc, j.chart = sp.scout, sp.enc, sp.chart
 	}
 }
 
@@ -361,6 +374,10 @@ func (j *walkJourney) execute(ctx context.Context, target travelSAL, route []int
 // Set_Subarea_Location with the half-axis as move direction.
 func (j *walkJourney) locate(ctx context.Context, at travelSAL) error {
 	j.sal = at
+	if j.party != nil {
+		_, err := j.db.ExecContext(ctx, `UPDATE tkey_group SET dy_move_direction=?1,dy_half_axis=?1,dd_traverse_point=?2,db_is_fleet=0 WHERE id_group=?3`, at.axis, at.tp, j.id)
+		return err
+	}
 	_, err := j.db.ExecContext(ctx, `UPDATE tkey_character SET dy_move_direction=?1,dy_half_axis=?1,dd_traverse_point=?2,db_is_fleet=0,
  dy_soul_move_direction=?1,dy_soul_half_axis=?1,dd_soul_traverse_point=?2,db_soul_traversing_edge=0 WHERE id_character=?3`, at.axis, at.tp, j.id)
 	return err
@@ -383,6 +400,9 @@ func (j *walkJourney) areaReport(ctx context.Context) error {
 // Record_Area_Traversed with the encumbrance last stored in ttc_main, which
 // is zero before the first speed calculation of the day.
 func (j *walkJourney) traversed(ctx context.Context) error {
+	if j.party != nil {
+		return j.walkExplored(ctx, j.r.report, j.chart, j.area, j.world)
+	}
 	chart := j.ableness * j.chartLevel
 	if j.physChart {
 		chart *= j.enc * j.hindrance
@@ -413,9 +433,14 @@ func (j *walkJourney) switchArea(ctx context.Context, dir int, next walkingArea)
 	// zeroes the building, dungeon, group and habitation fields; walkTraveler
 	// only admits travelers whose fields are already zero.
 	opposite := (dir+3)%8 + 1
-	_, err := j.db.ExecContext(ctx, `UPDATE tkey_character SET fi_body_map=?1,fi_body_x_coord=?2,fi_body_y_coord=?3,fi_soul_map=?1,fi_soul_x_coord=?2,fi_soul_y_coord=?3,
+	query := `UPDATE tkey_character SET fi_body_map=?1,fi_body_x_coord=?2,fi_body_y_coord=?3,fi_soul_map=?1,fi_soul_x_coord=?2,fi_soul_y_coord=?3,
  dy_move_direction=?4,dy_soul_move_direction=?4,dy_half_axis=?5,dy_soul_half_axis=?5,dd_traverse_point=1,dd_soul_traverse_point=1,db_is_fleet=0,db_soul_traversing_edge=0
- WHERE id_character=?6`, j.world, next.x, next.y, dir, opposite, j.id)
+ WHERE id_character=?6`
+	if j.party != nil {
+		// Only the parent changes area. Bodies, souls and units retain their containers.
+		query = `UPDATE tkey_group SET fi_map=?1,fi_x_coord=?2,fi_y_coord=?3,dy_move_direction=?4,dy_half_axis=?5,dd_traverse_point=1,db_is_fleet=0 WHERE id_group=?6`
+	}
+	_, err := j.db.ExecContext(ctx, query, j.world, next.x, next.y, dir, opposite, j.id)
 	if err != nil {
 		return false, err
 	}

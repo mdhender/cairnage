@@ -1,6 +1,6 @@
 # Offline orders
 
-The February 2008 `tfix_order` catalog has 97 entries. Cairnage 0.15.0-alpha runs 15 actions, recognizes six control entries and strips comments. The other 75 entries are unavailable. This is a limited offline rehearsal, not a general-purpose turn processor.
+The February 2008 `tfix_order` catalog has 97 entries. Cairnage 0.16.0-alpha runs 15 actions, recognizes six control entries and strips comments. The other 75 entries are unavailable. This is a limited offline rehearsal, not a general-purpose turn processor.
 
 ## Move files
 
@@ -25,9 +25,17 @@ The examples below use synthetic character IDs. Use the IDs in your own position
 | `SELL` / `verkaufe` | `sell("c#21", -1, "longsword", 5)` | Sell to the local market, with -1 for everything and an optional minimum price. Limited by storage and the merchants' cash. A completed sale reports half success ([#90](https://github.com/mdhender/cairnage/issues/90)); if the merchants run out of cash the seller gets nothing ([#89](https://github.com/mdhender/cairnage/issues/89)). Travelers cannot sell. |
 | `CHAT` / `rede_mit` | `chat("c#21", "c#24", 0)` | Talk with a character in the same settlement, building, dungeon or part of an area. Preparation days default to one; use 0 to talk the same day. With a shared language you learn the target's deeds and perhaps background, and the target's player gets a report. Locals, keywords, possibly hidden targets, characters of your own position or information alliance, and rumors or stories are not supported. |
 
-`MOV` and `MOVT` require a walking character in an area, not in a group, settlement or building. Groups, mounts, other travel modes and routes through roads, rivers, fords, coasts or special connections are refused. Equipped outdoor characters can travel. `ODDJ` excludes illegal work and optional flags. Some classes normally attempt criminal work even without the illegal flag. `ATK` stays unavailable: in the original every attack ends without combat ([#107](https://github.com/mdhender/cairnage/issues/107)).
+`ODDJ` excludes illegal work and optional flags. Some classes normally attempt criminal work even without the illegal flag. `ATK` stays unavailable: in the original every attack ends without combat ([#107](https://github.com/mdhender/cairnage/issues/107)).
 
 `BMYS` and `EMYS` delimit the move. `SD` changes the default day with `set_date(1)`. `IF`, `ORSU` and `THEN` support a condition such as `if order_successful("walk") then rest("c#24")` referring to a line labeled `walk: move("c#24", "3")`. The first quoted non-date argument starts the runtime arguments. Before it, actions take optional date offset and retry count; REST and ODDJ also take a repeat count. Each action costs one line per scheduled execution in the recovered catalog. Game 10 charges 0.1 lines per syntax error.
+
+## Walking as a party
+
+Use `move("g#31", "33")` to walk two areas east or `move_to("g#31", "18/17")` to head for coordinates. Give the order to the outer group, not to each member. The group must stand directly in an area. Characters, soldier units and direct subgroups travel with it. A solo character must also stand directly in an area.
+
+The member with the least time limits the travel day. Everyone spends the time used, and nobody ends with more than that starting limit. The slowest walker sets the pace before adjustments for party size, leadership, tactics and guides. Each group shares the weight of its members' gear and passengers separately. The original drops ordinary group stores from the load calculation ([#129](https://github.com/mdhender/cairnage/issues/129)).
+
+Use characters already wearing travel equipment. Mounts, other travel modes, separated souls, mutations, relevant skill utensils and routes through roads, rivers, fords, coasts or special connections are unsupported. An unfinished journey continues automatically. Check the group's location in **Your world** on later days because the original leaves continuation messages in the first day's report ([#118](https://github.com/mdhender/cairnage/issues/118)).
 
 ## Rehearsal and restart
 

@@ -477,6 +477,11 @@ func (s *simulation) currentHindranceFactor(ctx context.Context, id, equipment i
 			break
 		}
 	}
+	return s.weightedHindrance(ctx, zones)
+}
+
+// Characters and soldier units use the same body-zone weights (#115).
+func (s *simulation) weightedHindrance(ctx context.Context, zones [20]float64) (float64, error) {
 	weights, err := s.tradeRows(ctx, func(rows *sql.Rows, v *float64) error { return rows.Scan(v) },
 		`SELECT coalesce(dn_hindrance_weighting,0) FROM tfix_body_zone WHERE NOT db_combined AND id_body_zone>0 ORDER BY id_body_zone`)
 	if err != nil {

@@ -133,6 +133,126 @@ func TestActionTravelCheckpoint(t *testing.T) {
 	}
 }
 
+const partyFixture = travelFixture + `
+ INSERT INTO tkey_character(id_character,fi_body_map,fi_soul_map) VALUES(0,1,1);
+ UPDATE tkey_character SET fi_group=31,fi_soul_in_group=31,fi_body_map=0,fi_soul_map=0,fi_body_x_coord=0,fi_body_y_coord=0,
+ fi_soul_x_coord=0,fi_soul_y_coord=0,dd_current_freshness=1 WHERE id_character IN (21,22);
+ UPDATE tkey_group SET fi_parent_group=0,fi_map=1,fi_x_coord=3,fi_y_coord=8 WHERE id_group=32;
+ INSERT INTO tkey_race(id_race,dn_constitution) VALUES(2,3);
+ INSERT INTO trel_race_travel_speed VALUES(2,1,1);
+ UPDATE tkey_character SET fi_race=2 WHERE id_character=22;
+ INSERT INTO tfix_special_ability(id_special_ability) VALUES(6);
+ INSERT INTO tfix_skill(id_skill) VALUES(7),(18),(43);
+ INSERT INTO trel_character_x_skill(fi_character,fi_skill,dn_effective_skill_level) VALUES(21,18,1.5),(21,43,1.5);
+ UPDATE tkey_map SET dn_area_size=20;
+ UPDATE tfix_terrain_type SET di_movement_cost=0 WHERE id_terrain_type=3;`
+
+// The slower member sets category 1. The leader offsets the guide penalty
+// and reduces the size penalty to log10(2)/1.5, giving 26.38388 km/day.
+func TestPartyTravelCheckpoint(t *testing.T) {
+	for _, o := range []executionOrder{
+		{position: 11, code: "MOV", line: `myr_MOVe('g#31','33')`},
+		{position: 11, code: "MOVT", line: `myr_MOVe_To('g#Watch','5/8')`},
+	} {
+		t.Run(o.code, func(t *testing.T) {
+			s := restSimulation(t, partyFixture)
+			const state = `SELECT printf('%d/%d %d %.6f %d %d',fi_x_coord,fi_y_coord,dy_half_axis,dd_traverse_point,db_currently_moving,di_speed_selected) FROM tkey_group WHERE id_group=31`
+			const members = `SELECT group_concat(printf('%.6f',dn_time_left) ORDER BY id_character) FROM tkey_character WHERE fi_group=31 AND fi_soul_in_group=31 AND fi_body_map=0 AND fi_soul_map=0 AND NOT db_currently_moving AND NOT db_soul_currently_moving`
+			if r := travelDay(t, s, &o); r.status != 4 {
+				t.Fatalf("%+v: %s", r, reportText(t, s, r.report))
+			}
+			checkValue(t, s.db, state, "4/8 3 0.638388 1 1")
+			checkValue(t, s.db, members, "0.200000,0.200000")
+			checkValue(t, s.db, `SELECT ds_step_directions FROM tdta_movement JOIN trel_report_x_group USING(fi_group) WHERE fi_travel_report=fi_report AND fi_group=31 AND fi_character=0`, "3")
+			path := filepath.Join(t.TempDir(), "party.db")
+			if _, err := s.db.Exec(`VACUUM INTO ?`, path); err != nil {
+				t.Fatal(err)
+			}
+			db, err := OpenDatabase(t.Context(), path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer db.Close()
+			resumed := &simulation{db: db, scenario: 4, game: 7, simulationDay: simulationDay{date: s.date, random: rand.New(rand.NewPCG(9, 9))}}
+			for _, sim := range []*simulation{s, resumed} {
+				if _, err := sim.db.Exec(`UPDATE tkey_character SET dn_time_left=1 WHERE id_character=22`); err != nil {
+					t.Fatal(err)
+				}
+				if r := travelDay(t, sim, &o); r.status != 7 || r.actor.x != 5 {
+					t.Fatalf("%+v", r)
+				}
+				checkValue(t, sim.db, state, "5/8 1 0.000000 0 -10")
+				checkValue(t, sim.db, members, "0.587138,0.587138")
+				checkValue(t, sim.db, `SELECT count(*) FROM tdta_movement`, "0")
+				checkValue(t, sim.db, travelExplored, "3/8@13 4/8@13 5/8@14")
+			}
+		})
+	}
+}
+
+func TestPartyTravelSubgroup(t *testing.T) {
+	// Five guards at category 0 set the pace for seven people. The unit
+	// starts with .7 days; everyone spends .48625 working days once.
+	s := restSimulation(t, partyFixture+`
+ UPDATE tkey_map SET dn_area_size=10;
+ UPDATE tkey_group SET fi_parent_group=31,fi_map=0,fi_x_coord=0,fi_y_coord=0 WHERE id_group=32;
+ UPDATE tkey_character SET fi_group=32,fi_soul_in_group=32 WHERE id_character=22;
+ UPDATE tkey_character SET fi_group=0,fi_soul_in_group=0,fi_body_map=1,fi_soul_map=1 WHERE id_character=23;
+ UPDATE tkey_soldier_type SET di_foot_speed_bonus=-2;
+ UPDATE tkey_soldier_unit SET dn_freshness=1,dn_time_left=.7;`)
+	r, err := s.executeAction(t.Context(), executionOrder{position: 11, code: "MOV", line: `myr_MOVe('g#31','3')`})
+	if err != nil || r.status != 7 || r.actor.x != 4 {
+		t.Fatalf("%+v: %v", r, err)
+	}
+	checkValue(t, s.db, `SELECT printf('%.6f',dn_time_left) FROM tkey_soldier_unit WHERE fi_group=32`, "0.213750")
+	checkValue(t, s.db, `SELECT group_concat(printf('%d:%.6f',fi_group,dn_time_left) ORDER BY id_character) FROM tkey_character WHERE id_character>0 AND fi_group=fi_soul_in_group`, "31:0.513750,32:0.513750,0:1.000000")
+	checkValue(t, s.db, `SELECT count(*) FROM tkey_group WHERE id_group=32 AND fi_parent_group=31 AND fi_map=0 AND NOT db_currently_moving`, "1")
+}
+
+func TestPartyTravelLoad(t *testing.T) {
+	// Two walkers share capacity 42. At twice capacity, the speed penalty
+	// is 1 and encumbrance halves scouting and both leadership skills.
+	// The same item in group stores contributes no weight (#129).
+	for _, tc := range []struct{ name, stack, want string }{
+		{"personal", `INSERT INTO trel_character_x_item(fi_character,fi_item,dl_amount) VALUES(22,901,1);`, "0.515830"},
+		{"stores", `INSERT INTO trel_group_x_item(fi_group,fi_item,dl_amount) VALUES(31,901,1);`, "0.696785"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := restSimulation(t, partyFixture+`
+ UPDATE tkey_map SET dn_area_size=10;
+ UPDATE tfix_travel_mode SET dn_overload_per_speed_penalty=1 WHERE id_travel_mode=1;
+ INSERT INTO tkey_item(id_item,dn_weight) VALUES(901,84);`+tc.stack)
+			r, err := s.executeAction(t.Context(), executionOrder{position: 11, code: "MOV", line: `myr_MOVe('g#31','3')`})
+			if err != nil || r.status != 7 {
+				t.Fatalf("%+v: %v", r, err)
+			}
+			checkValue(t, s.db, `SELECT printf('%.6f',dn_time_left) FROM tkey_character WHERE id_character=21`, tc.want)
+		})
+	}
+}
+
+func TestPartyTravelRefusal(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		position    int
+		extra, want string
+	}{
+		{"wrong owner", 12, "", "0 1.000000,1.000000"},
+		{"map edge", 11, `UPDATE tkey_map SET dl_max_x=3;`, "0 1.000000,1.000000"},
+		{"minimum speed", 11, "", "1 0.696785,0.696785"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := restSimulation(t, partyFixture+tc.extra)
+			r, err := s.executeAction(t.Context(), executionOrder{position: tc.position, code: "MOV", line: `myr_MOVe('g#31','3',3)`})
+			if err != nil || r.status != 2 || r.report == 0 {
+				t.Fatalf("%+v: %v", r, err)
+			}
+			checkValue(t, s.db, `SELECT printf('%g ',dd_traverse_point)||(SELECT group_concat(printf('%.6f',dn_time_left)) FROM tkey_character WHERE fi_group=31) FROM tkey_group WHERE id_group=31 AND fi_x_coord=3 AND NOT db_currently_moving`, tc.want)
+			checkValue(t, s.db, `SELECT count(*) FROM tdta_movement`, "0")
+		})
+	}
+}
+
 // A route through unported terrain is refused before anyone moves; on a
 // later day the journey ends instead of continuing.
 func TestActionTravelBlockedRoute(t *testing.T) {

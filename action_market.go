@@ -22,11 +22,6 @@ func init() {
 const (
 	marketTrading     = 44 // gci_SKILL_TRADING
 	marketMathematics = 23 // gci_SKILL_MATHEMATICS
-	marketArea        = 4
-	marketBuilding    = 5
-	marketDungeon     = 8
-	marketEstate      = 10
-	marketTown        = 13
 )
 
 // marketReject explicitly refuses a variant whose mechanics are not ported.
@@ -49,14 +44,6 @@ func marketRun(run marketRunner) marketRunner {
 	}
 }
 
-// Random_Variation (mstd_math:869).
-func marketVariation(v, r float64) float64 {
-	if v > 1 {
-		return (v-1/v)*math.Pow(r, v) + 1/v
-	}
-	return 1 - v + 2*v*r
-}
-
 type marketActor struct {
 	en, de, theEn, theDe, heEn, heDe, hisEn, hisDe string
 	group                                          bool
@@ -77,13 +64,14 @@ func (s *simulation) marketNames(ctx context.Context, a executor, people []restM
 	if err := s.db.QueryRowContext(ctx, `SELECT coalesce(fi_sex,0) FROM tkey_character WHERE id_character=?`, a.id).Scan(&n.gender); err != nil {
 		return n, err
 	}
+	n.heEn, n.heDe = personalPronoun(n.gender)
 	switch n.gender {
 	case 1:
-		n.heEn, n.heDe, n.hisEn, n.hisDe = "she", "sie", "her", "ihre"
+		n.hisEn, n.hisDe = "her", "ihre"
 	case 2:
-		n.heEn, n.heDe, n.hisEn, n.hisDe = "he", "er", "his", "seine"
+		n.hisEn, n.hisDe = "his", "seine"
 	default:
-		n.heEn, n.heDe, n.hisEn, n.hisDe = "it", "es", "its", "seine"
+		n.hisEn, n.hisDe = "its", "seine"
 	}
 	return n, nil
 }
@@ -93,74 +81,28 @@ type marketPlace struct {
 	en, de         string
 }
 
-// Location_Of_Until (mstd_game_object:1039) with Location_Of's search order.
-// Climbing past an area ends at its map, which no caller accepts.
+// Location_Of_Until (mstd_game_object:1039) from an executor. Climbing
+// past an area ends at its map, which no caller accepts, so the area
+// counts as a stop for the names in the user-error texts.
 func (s *simulation) marketPlace(ctx context.Context, a executor, stops ...int) (marketPlace, error) {
-	kind, id := a.kind, a.id
-	for range 32 {
-		var query string
-		switch kind {
-		case restCharacter:
-			query = `SELECT iif(db_separated_soul,fi_soul_map,fi_body_map),iif(db_separated_soul,fi_soul_x_coord,fi_body_x_coord),iif(db_separated_soul,fi_soul_y_coord,fi_body_y_coord),
- 0,iif(db_separated_soul,fi_soul_in_habitation,fi_habitation),iif(db_separated_soul,fi_soul_in_building,fi_building),iif(db_separated_soul,fi_soul_in_dungeon,fi_dungeon),
- iif(db_separated_soul,fi_soul_in_group,fi_group),0 FROM tkey_character WHERE id_character=?`
-		case restGroup:
-			query = `SELECT fi_map,fi_x_coord,fi_y_coord,fi_parent_group,fi_habitation,fi_building,fi_dungeon,0,0 FROM tkey_group WHERE id_group=?`
-		case marketBuilding:
-			query = `SELECT fi_map,fi_x_coord,fi_y_coord,0,fi_habitation,0,0,0,fi_estate FROM tkey_building WHERE id_building=?`
-		case marketDungeon:
-			query = `SELECT fi_map,fi_x_coord,fi_y_coord,0,fi_habitation,fi_building,0,0,0 FROM tkey_dungeon WHERE id_dungeon=?`
-		case marketEstate:
-			query = `SELECT fi_map,fi_x_coord,fi_y_coord,0,0,0,0,0,0 FROM tkey_estate WHERE id_estate=?`
-		case marketTown:
-			query = `SELECT fi_map,fi_x_coord,fi_y_coord,0,0,0,0,0,0 FROM tkey_habitation WHERE id_habitation=?`
-		default:
-			return marketPlace{kind: kind, id: id}, nil
-		}
-		var world, x, y, parent, town, building, dungeon, group, estate sql.NullInt64
-		err := s.db.QueryRowContext(ctx, query, id).Scan(&world, &x, &y, &parent, &town, &building, &dungeon, &group, &estate)
-		if errors.Is(err, sql.ErrNoRows) {
-			return marketPlace{}, nil
-		}
-		if err != nil {
-			return marketPlace{}, err
-		}
-		switch {
-		case parent.Int64 > 0:
-			kind, id = restGroup, int(parent.Int64)
-		case world.Int64 > 0:
-			kind, id = marketArea, int(world.Int64)
-		case town.Int64 > 0:
-			kind, id = marketTown, int(town.Int64)
-		case building.Int64 > 0:
-			kind, id = marketBuilding, int(building.Int64)
-		case dungeon.Int64 > 0:
-			kind, id = marketDungeon, int(dungeon.Int64)
-		case group.Int64 > 0:
-			kind, id = restGroup, int(group.Int64)
-		case estate.Int64 > 0:
-			kind, id = marketEstate, int(estate.Int64)
-		default:
-			return marketPlace{}, nil
-		}
-		p := marketPlace{kind: kind, id: id, x: int(x.Int64), y: int(y.Int64)}
-		if kind == marketArea || slices.Contains(stops, kind) {
-			return p, s.marketPlaceName(ctx, &p)
-		}
+	g, err := s.locationOfUntil(ctx, gameObject{kind: a.kind, id: a.id}, append(stops, gobArea)...)
+	if err != nil || g.kind == gobNone || g.kind == gobMap || g.kind == gobPlane {
+		return marketPlace{}, err
 	}
-	return marketPlace{}, errors.New("Location_Of_Until: location cycle")
+	p := marketPlace{kind: g.kind, id: g.id, x: g.id2, y: g.id3}
+	return p, s.marketPlaceName(ctx, &p)
 }
 
 func (s *simulation) marketPlaceName(ctx context.Context, p *marketPlace) error {
 	query := ""
 	switch p.kind {
-	case marketTown:
+	case gobHabitation:
 		query = `SELECT coalesce(ds_habitation_name,''),coalesce(ds_habitation_name,'') FROM tkey_habitation WHERE id_habitation=?`
-	case marketBuilding:
+	case gobBuilding:
 		query = `SELECT coalesce(ds_building_name,''),coalesce(nullif(ds_building_name_german,''),ds_building_name,'') FROM tkey_building WHERE id_building=?`
-	case marketDungeon:
+	case gobDungeon:
 		query = `SELECT coalesce(ds_dungeon_name,''),coalesce(nullif(ds_dungeon_name_german,''),ds_dungeon_name,'') FROM tkey_dungeon WHERE id_dungeon=?`
-	case marketArea:
+	case gobArea:
 		p.en = fmt.Sprintf("the area (%d,%d)", p.x, p.y)
 		p.de = fmt.Sprintf("dem Gebiet (%d,%d)", p.x, p.y)
 		return nil
@@ -254,26 +196,11 @@ func (s *simulation) marketEnsure(ctx context.Context, o executionOrder, r *orde
 		return true, nil
 	}
 	// Leading_Sentence_For_User_Error (morg_player_order_execution:2130).
-	en, de := desc[0], desc[1]
-	if en == "" {
-		err := s.db.QueryRowContext(ctx, `SELECT coalesce(ds_order_description,''),coalesce(ds_order_description_german,'') FROM tfix_order WHERE id_order_code=?`, o.code).Scan(&en, &de)
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return false, err
-		}
-		if en == "" {
-			en, de = "<#1> was trying to do something, but couldn't remember what it was", "<#1> irgendetwas etwas machen wollte, sich aber nicht mehr daran erinnen konnte, was"
-		}
-	}
-	en = s.fillTemplate(ctx, en, false, []any{n.en, "something"})
-	de = s.fillTemplate(ctx, de, true, []any{n.de, "etwas"})
-	if slices.Contains([]int{marketDungeon, marketBuilding, marketTown, marketEstate, marketArea}, place.kind) {
-		en, de = en+" in "+place.en, "in "+place.de+" "+de
-	}
-	date, datum, err := s.restDate(ctx)
+	en, de, err := s.leadingSentence(ctx, o, gameObject{kind: place.kind}, [2]string{n.en, n.de}, [2]string{"something", "etwas"}, [2]string{place.en, place.de}, desc)
 	if err != nil {
 		return false, err
 	}
-	if err := s.orderText(ctx, o, r, 90, []any{date, en}, []any{datum, de}); err != nil {
+	if err := s.orderText(ctx, o, r, 90, en, de); err != nil {
 		return false, err
 	}
 	for _, f := range failures {
@@ -336,41 +263,12 @@ func (s *simulation) marketGroupSkill(ctx context.Context, people []restMember, 
 	return sum / float64(persons), nil
 }
 
-const marketAttributes = "charisma intelligence supernaturalism willpower morality consistency agility beauty constitution quickness strength perception size"
-
-// The attribute factor of Skill_Level and Get_Skill_Experience_by_Doing.
-func (s *simulation) marketAttributeFactor(ctx context.Context, id, skill int) (factor, intelligence, intelligenceExponent float64, err error) {
-	var values, exponents [13]float64
-	dest := []any{}
-	columns := []string{}
-	for i, a := range strings.Fields(marketAttributes) {
-		columns = append(columns, "coalesce(c.dn_"+a+",3)", "coalesce(s.dn_"+a+"_factor_exponent,0)")
-		dest = append(dest, &values[i], &exponents[i])
-	}
-	err = s.db.QueryRowContext(ctx, `SELECT `+strings.Join(columns, ",")+` FROM tkey_character c JOIN tfix_skill s ON s.id_skill=? WHERE c.id_character=?`, skill, id).Scan(dest...)
-	factor = 1
-	for i, v := range values {
-		if exponents[i] != 0 {
-			factor *= math.Pow(attributeEffect(v), exponents[i])
-		}
-	}
-	return factor, values[1], exponents[1], err
-}
-
 // Eff_Skill_Level (mstd_character:2113) for skills that ignore physical
-// handicaps: Current_Ableness, Skill_Level and Skill_Utensil_Factor.
+// handicaps: Current_Ableness ignoring physical immaturity, Skill_Level and
+// Skill_Utensil_Factor. It also returns Skill_Level.
 func (s *simulation) marketSkill(ctx context.Context, id, skill int) (effective, level float64, err error) {
-	var ignore, amateur, hasRow, forgotten, possessing, separated, materializing, special bool
-	var trained, intelligence, fresh, health, soul, age, maturity, standard float64
-	err = s.db.QueryRowContext(ctx, `SELECT s.db_ignore_physical_handicap,s.db_allow_amateur_level,x.fi_skill IS NOT NULL,coalesce(x.db_momentarily_forgotten,0),coalesce(x.dn_effective_skill_level,0),
- s.fi_special_ability_needed>0 AND NOT s.db_special_ability_only_for_spellcasting AND NOT EXISTS(SELECT 1 FROM trel_character_x_special_ability
- WHERE fi_character=c.id_character AND fi_special_ability=s.fi_special_ability_needed AND NOT db_momentarily_ineffective),
- EXISTS(SELECT 1 FROM trel_character_x_mutation WHERE fi_possessing_character=c.id_character),c.db_separated_soul,c.db_soul_materializing,
- coalesce(c.dn_intelligence,3),coalesce(c.dd_current_freshness,0),coalesce(c.dd_current_health,0),coalesce(c.dd_current_soul_health,0),coalesce(c.dd_age,0),
- coalesce(r.dn_maturity_age,0),coalesce(r.dn_intelligence,0)
- FROM tkey_character c JOIN tfix_skill s ON s.id_skill=?2 LEFT JOIN trel_character_x_skill x ON x.fi_character=c.id_character AND x.fi_skill=s.id_skill
- LEFT JOIN tkey_race r ON r.id_race=c.fi_race WHERE c.id_character=?1`, id, skill).
-		Scan(&ignore, &amateur, &hasRow, &forgotten, &trained, &special, &possessing, &separated, &materializing, &intelligence, &fresh, &health, &soul, &age, &maturity, &standard)
+	var ignore bool
+	err = s.db.QueryRowContext(ctx, `SELECT s.db_ignore_physical_handicap FROM tkey_character c JOIN tfix_skill s ON s.id_skill=?2 WHERE c.id_character=?1`, id, skill).Scan(&ignore)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, 0, nil
 	}
@@ -380,205 +278,21 @@ func (s *simulation) marketSkill(ctx context.Context, id, skill int) (effective,
 	if !ignore {
 		return 0, 0, marketReject{"Skills affected by encumbrance are not supported here.", "Von Belastung abhängige Fertigkeiten werden hier nicht unterstützt."}
 	}
-	// Current_Ableness (1412) ignoring physical immaturity.
-	ability := 1.
-	switch {
-	case possessing, !separated && health <= 0:
-		ability = 0
-	default:
-		if age < maturity {
-			ability *= age / maturity
-		}
-		if intelligence < standard/3 {
-			ability *= math.Pow(intelligence/(standard/3), 2)
-		}
-		if materializing {
-			ability *= math.Sqrt(fresh) * max(soul, 0)
-		} else {
-			ability *= math.Sqrt(fresh) * max(health, 0)
-		}
-	}
-	// Skill_Level (1966) and Amateur_Skill_Level (1274).
-	factor, _, _, err := s.marketAttributeFactor(ctx, id, skill)
+	ability, err := s.currentAbleness(ctx, id, true, true)
 	if err != nil {
 		return 0, 0, err
 	}
-	root := math.Sqrt(factor)
-	if !special {
-		if amateur {
-			level = min(root/2, 1) * root
-		}
-		if hasRow && !forgotten {
-			level = max(level, trained*root)
-			if trained >= 1 {
-				level = trained * root
-			}
-		}
+	if level, err = s.skillLevel(ctx, id, skill); err != nil {
+		return 0, 0, err
 	}
-	level = float64(float32(level))
-	utensil, err := s.marketUtensils(ctx, id, skill)
+	utensil, rejected, err := s.skillUtensilFactor(ctx, id, skill)
 	if err != nil {
 		return 0, 0, err
+	}
+	if rejected {
+		return 0, 0, marketReject{"Breakable magical tools are not supported here.", "Zerbrechliche magische Werkzeuge werden hier nicht unterstützt."}
 	}
 	return float64(float32(ability * level * utensil)), level, nil
-}
-
-// Skill_Utensil_Factor (mstd_character:2160) with Break_Test (#93).
-func (s *simulation) marketUtensils(ctx context.Context, id, skill int) (float64, error) {
-	type utensil struct {
-		item, restriction  int
-		used, unused, test float64
-		lend, ignoreGroups bool
-		magical, effect    bool
-		destructible       bool
-		chance             float64
-		brokenItem         int
-	}
-	rows, err := s.db.QueryContext(ctx, `SELECT u.fi_item,coalesce(u.fi_location_restriction,0),u.dn_skill_factor_when_used,u.dn_skill_factor_when_not_used,u.dn_breakage_test_prob,
- u.db_lend_use,u.db_ignore_groups_as_location,i.db_magical,coalesce(i.fi_continuous_effect,0)>0,i.db_destructible,coalesce(i.dn_break_chance,0),coalesce(i.fi_broken_item,0)
- FROM trel_skill_utensil u JOIN tkey_item i ON i.id_item=u.fi_item WHERE u.fi_skill=? ORDER BY u.fi_item`, skill)
-	if err != nil {
-		return 0, err
-	}
-	var list []utensil
-	for rows.Next() {
-		var u utensil
-		if err := rows.Scan(&u.item, &u.restriction, &u.used, &u.unused, &u.test, &u.lend, &u.ignoreGroups, &u.magical, &u.effect, &u.destructible, &u.chance, &u.brokenItem); err != nil {
-			rows.Close()
-			return 0, err
-		}
-		list = append(list, u)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil || len(list) == 0 {
-		return 1, err
-	}
-	for _, u := range list {
-		if u.destructible && u.chance > 0 && (u.magical || u.effect) {
-			return 0, marketReject{"Breakable magical tools are not supported here.", "Zerbrechliche magische Werkzeuge werden hier nicht unterstützt."}
-		}
-	}
-	direct, err := s.marketPlace(ctx, executor{kind: restCharacter, id: id}, restGroup, marketTown, marketBuilding, marketDungeon, marketEstate)
-	if err != nil {
-		return 0, err
-	}
-	outer, err := s.marketPlace(ctx, executor{kind: restCharacter, id: id}, marketTown, marketBuilding, marketDungeon, marketEstate)
-	if err != nil {
-		return 0, err
-	}
-	factor := 1.
-	for _, u := range list {
-		where := direct
-		if u.ignoreGroups {
-			where = outer
-		}
-		if u.restriction != 0 && where.kind != u.restriction {
-			continue
-		}
-		owner, ownerID, condition := "character", id, 0.
-		err := s.db.QueryRowContext(ctx, `SELECT coalesce(dn_item_condition,1) FROM trel_character_x_item WHERE fi_character=? AND fi_item=?`, id, u.item).Scan(&condition)
-		found := err == nil
-		if errors.Is(err, sql.ErrNoRows) && u.lend && direct.kind == restGroup {
-			err = s.db.QueryRowContext(ctx, `SELECT coalesce(dn_item_condition,1) FROM trel_group_x_item WHERE fi_group=? AND fi_item=? AND dl_amount>0 ORDER BY dn_item_condition DESC LIMIT 1`, direct.id, u.item).Scan(&condition)
-			owner, ownerID, found = "group", direct.id, err == nil
-			if errors.Is(err, sql.ErrNoRows) {
-				order := ""
-				if s.random.Float64() < .5 {
-					order = " DESC"
-				}
-				var holders []struct {
-					id        int
-					condition float64
-				}
-				hr, qerr := s.db.QueryContext(ctx, `SELECT x.fi_character,coalesce(x.dn_item_condition,1) FROM tkey_character c JOIN trel_character_x_item x ON x.fi_character=c.id_character
- WHERE x.dl_amount>0 AND c.fi_soul_in_group=? AND x.fi_item=? ORDER BY x.dn_item_condition DESC,x.fi_character`+order, direct.id, u.item)
-				if qerr != nil {
-					return 0, qerr
-				}
-				for hr.Next() {
-					var h struct {
-						id        int
-						condition float64
-					}
-					if err := hr.Scan(&h.id, &h.condition); err != nil {
-						hr.Close()
-						return 0, err
-					}
-					holders = append(holders, h)
-				}
-				hr.Close()
-				err = hr.Err()
-				if len(holders) > 0 {
-					// Random_Recordmove: a random record of the snapshot.
-					h := holders[min(len(holders)-1, int(s.random.Float64()*float64(len(holders))))]
-					owner, ownerID, condition, found = "character", h.id, h.condition, true
-				}
-			}
-		}
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return 0, err
-		}
-		if !found {
-			factor *= u.unused
-			continue
-		}
-		factor *= math.Pow(u.used, condition)
-		luck := supplyPerson{simulation: s, id: id}
-		if luck.luck(ctx, false) > u.test && u.destructible && u.chance > 0 && 1-luck.luck(ctx, false) > condition*u.chance {
-			if err := s.marketChangeItem(ctx, owner, ownerID, u.item, -1, 1); err != nil {
-				return 0, err
-			}
-			if u.brokenItem > 0 {
-				if err := s.marketChangeItem(ctx, owner, ownerID, u.brokenItem, 1, 1); err != nil {
-					return 0, err
-				}
-			}
-		}
-	}
-	return factor, nil
-}
-
-// Give_Item_To and Get_Item_From through Change_Item_Amount
-// (mstd_item_and_possession_list:664,560). Characters receive no condition.
-func (s *simulation) marketChangeItem(ctx context.Context, owner string, id, item int, delta, condition float64) error {
-	table := "trel_" + owner + "_x_item"
-	where := ` WHERE fi_` + owner + `=? AND fi_item=?`
-	var whole, frac, quality float64
-	err := s.db.QueryRowContext(ctx, `SELECT coalesce(dl_amount,0),coalesce(dn_fraction,0),coalesce(dn_item_condition,1) FROM `+table+where, id, item).Scan(&whole, &frac, &quality)
-	if errors.Is(err, sql.ErrNoRows) {
-		if delta <= 0 {
-			s.record(ctx, true, "mstd_item_and_possession_list: Get_Item_From", fmt.Sprintf("Item #%d not found for %s #%d", item, owner, id))
-			return nil
-		}
-		if _, err := s.db.ExecContext(ctx, `INSERT INTO `+table+`(fi_`+owner+`,fi_item,dl_amount,dn_fraction) VALUES(?,?,0,0)`, id, item); err != nil {
-			return err
-		}
-		whole, frac, quality = 0, 0, 1
-	} else if err != nil {
-		return err
-	}
-	if owner == "group" && delta > 0 {
-		quality = newItemCondition(delta, condition, whole+frac, quality)
-	}
-	w, f := math.Modf(delta)
-	whole += w
-	frac += f
-	if frac >= 1 {
-		whole++
-		frac--
-	} else if frac < 0 {
-		whole--
-		frac++
-	}
-	if whole <= -1 {
-		whole, frac = 0, 0
-	}
-	if whole <= 0 && frac <= 0 {
-		_, err = s.db.ExecContext(ctx, `DELETE FROM `+table+where, id, item)
-		return err
-	}
-	_, err = s.db.ExecContext(ctx, `UPDATE `+table+` SET dl_amount=?,dn_fraction=?,dn_item_condition=?`+where, whole, frac, quality, id, item)
-	return err
 }
 
 // Money_Owned_By (mstd_money:28) for a character or group.
@@ -587,120 +301,6 @@ func (s *simulation) marketMoney(ctx context.Context, kind, id int) (float64, er
 	var total float64
 	err := s.db.QueryRowContext(ctx, `SELECT total((dl_amount+dn_fraction)*dn_money_value) FROM trel_`+owner+`_x_item JOIN tkey_item ON id_item=fi_item WHERE fi_`+owner+`=? AND db_money`, id).Scan(&total)
 	return total, err
-}
-
-func marketCurve(experience float64) float64 {
-	if experience < 100 {
-		return 0
-	}
-	return math.Sqrt(experience / 100)
-}
-
-// Karmic_Indicator (mstd_karmic_effects:42).
-func (s *simulation) marketKarma(ctx context.Context, id, sign int) (float64, error) {
-	var has, known bool
-	var number, first, second, will float64
-	err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM trel_character_x_karmic_sign WHERE fi_character=?1 AND fi_karmic_sign=?2 AND NOT db_momentarily_ineffective),
- EXISTS(SELECT 1 FROM tfix_karmic_sign WHERE id_karmic_sign=?2),coalesce(c.cf_numerological_number,0),coalesce(k.di_numerological_number,0),coalesce(k.di_numerological_number2,0),coalesce(c.dn_willpower,3)
- FROM tkey_character c LEFT JOIN tfix_karmic_sign k ON k.id_karmic_sign=?2 WHERE c.id_character=?1`, id, sign).Scan(&has, &known, &number, &first, &second, &will)
-	if err != nil {
-		return 0, err
-	}
-	k := 0.
-	if has {
-		k = 1
-	}
-	if !known {
-		return k, nil
-	}
-	if number != 0 && (number == first || number == second) {
-		k += .25
-	}
-	return k * math.Sqrt(attributeEffect(will)), nil
-}
-
-// Get_Skill_Experience_by_Doing (mstd_character:4089) for the trading
-// skill: no spellcasting, opposition, dungeon or combat factors apply.
-func (s *simulation) marketExperience(ctx context.Context, id int, test, factor, days float64) error {
-	const proc = "mstd_character: Get_Skill_Experience_by_Doing"
-	if factor <= 0 {
-		return nil
-	}
-	var acquire, special, exists bool
-	var difficulty, experience, effective float64
-	var class int
-	err := s.db.QueryRowContext(ctx, `SELECT s.db_acquire_by_doing,coalesce(s.dn_difficulty,1),
- s.fi_special_ability_needed>0 AND NOT s.db_special_ability_only_for_spellcasting AND NOT EXISTS(SELECT 1 FROM trel_character_x_special_ability
- WHERE fi_character=c.id_character AND fi_special_ability=s.fi_special_ability_needed AND NOT db_momentarily_ineffective),
- x.fi_skill IS NOT NULL,coalesce(x.dd_experience_points,0),coalesce(x.dn_effective_skill_level,0),coalesce(c.fi_character_class,0)
- FROM tkey_character c JOIN tfix_skill s ON s.id_skill=?2 LEFT JOIN trel_character_x_skill x ON x.fi_character=c.id_character AND x.fi_skill=s.id_skill
- WHERE c.id_character=?1`, id, marketTrading).Scan(&acquire, &difficulty, &special, &exists, &experience, &effective, &class)
-	if errors.Is(err, sql.ErrNoRows) {
-		s.record(ctx, true, proc, fmt.Sprintf("Unknown character #%d given", id))
-		return nil
-	}
-	if err != nil || special {
-		return err
-	}
-	if !exists {
-		if !acquire {
-			return nil
-		}
-		if _, err := s.db.ExecContext(ctx, `INSERT INTO trel_character_x_skill(fi_character,fi_skill) VALUES(?,?)`, id, marketTrading); err != nil {
-			return err
-		}
-	} else if !acquire && experience < 100 {
-		return nil
-	}
-	attributes, intelligence, exponent, err := s.marketAttributeFactor(ctx, id, marketTrading)
-	if err != nil {
-		return err
-	}
-	mental := 1.
-	if intelligence < 1 {
-		mental = intelligence * intelligence
-	}
-	curve := marketCurve(experience)
-	gain := 2 * math.Sqrt(attributes) * marketVariation(.2, s.randomRoll()) * max(1, days) * mental * factor * test / max(curve, 1) / difficulty
-	if exponent != 0 {
-		gain *= math.Pow(attributeEffect(s.traitValue(ctx, id, 5)), exponent*.5)
-	}
-	var relation int
-	var relationFactor float64
-	err = s.db.QueryRowContext(ctx, `SELECT x.fi_skill_class_relation,f.dn_difficulty_factor FROM trel_skill_x_character_class x
- JOIN tfix_skill_class_relation_factor f ON f.id_skill_class_relation=x.fi_skill_class_relation WHERE x.fi_character_class=? AND x.fi_skill=?`, class, marketTrading).Scan(&relation, &relationFactor)
-	switch {
-	case errors.Is(err, sql.ErrNoRows):
-		gain /= 4
-	case err != nil:
-		return err
-	default:
-		gain /= relationFactor
-		if relation == 2 {
-			k, err := s.marketKarma(ctx, id, 2)
-			if err != nil {
-				return err
-			}
-			gain *= 1 + k*(max(math.Sqrt(curve), 1)-1)
-		}
-		// The wealth sign adds to the gain instead of multiplying it.
-		k, err := s.marketKarma(ctx, id, 9)
-		if err != nil {
-			return err
-		}
-		gain += k * (2 - 1)
-	}
-	if gain <= 0 {
-		s.record(ctx, true, proc, fmt.Sprintf("Invalid experience point gain of %g calculated", gain))
-		return nil
-	}
-	variation := 1.
-	if curve > 0 {
-		variation = effective / curve
-	}
-	_, err = s.db.ExecContext(ctx, `UPDATE trel_character_x_skill SET dd_experience_points=?,dn_effective_skill_level=? WHERE fi_character=? AND fi_skill=?`,
-		experience+gain, float64(float32(variation*marketCurve(experience+gain))), id, marketTrading)
-	return err
 }
 
 // Get_Skill_Experience_by_Doing_Group via _GOL (mstd_game_object_list:1721).
@@ -715,53 +315,12 @@ func (s *simulation) marketGroupExperience(ctx context.Context, group int, test,
 	}
 	for _, p := range people {
 		if p.kind == restCharacter {
-			if err := s.marketExperience(ctx, p.id, test, factor/float64(size), days); err != nil {
+			if err := s.skillExperienceByDoing(ctx, p.id, marketTrading, test, factor/float64(size), days); err != nil {
 				return err
 			}
 		}
 	}
 	return nil
-}
-
-// Report_Round (mstd_report:372). VBA Round raises error 5 for negative
-// digits, which Report_Round_Err turns into 0 (#104).
-func (s *simulation) marketReportRound(ctx context.Context, n, digits float64) float64 {
-	if n == 0 {
-		return 0
-	}
-	digits = max(digits, 0)
-	order := math.Floor(math.Log10(math.Abs(n))) + 1
-	whole := math.Floor(digits)
-	l2, l5 := math.Log10(2), math.Log10(5)
-	switch f := digits - whole; {
-	case f < l2/2:
-		digits = whole
-	case f < (l2+l5)/2:
-		digits = whole + l2
-	case f < l5+(1-l5)/2:
-		digits = whole + l5
-	default:
-		digits = whole + 1
-	}
-	places := math.RoundToEven(digits - order)
-	if places < 0 {
-		s.record(ctx, true, "mstd_report: Report_Round", "Invalid procedure call or argument")
-		return 0
-	}
-	scale := math.Pow(10, places)
-	result := math.RoundToEven(math.Abs(n)*scale) / scale
-	result = max(result, math.Pow(10, order-1))
-	return math.Copysign(math.RoundToEven(result*1e12)/1e12, n)
-}
-
-// Get_Text without adding it to the report.
-func (s *simulation) marketGetText(ctx context.Context, id int) (string, string) {
-	var en, de string
-	err := s.db.QueryRowContext(ctx, `UPDATE tkey_text SET dl_times_used=dl_times_used+1 WHERE id_text=? RETURNING coalesce(dm_text,''),coalesce(dm_text_german,'')`, id).Scan(&en, &de)
-	if err != nil {
-		s.record(ctx, true, "mstd_string_and_text: Get_Text", fmt.Sprintf("Unknown text #%d", id))
-	}
-	return en, de
 }
 
 // myr_MARKet_prices (morg_player_order_code:6107-6196) and Market_Prices
@@ -776,7 +335,7 @@ func (s *simulation) marketPrices(ctx context.Context, o executionOrder, r order
 	if err != nil {
 		return r, err
 	}
-	place, err := s.marketPlace(ctx, r.actor, marketTown)
+	place, err := s.marketPlace(ctx, r.actor, gobHabitation)
 	if err != nil {
 		return r, err
 	}
@@ -804,18 +363,18 @@ func (s *simulation) marketPrices(ctx context.Context, o executionOrder, r order
 		}
 		exactness += bonus
 	}
-	if place.kind != marketTown {
+	if place.kind != gobHabitation {
 		if err := s.orderText(ctx, o, &r, 8930+int(s.random.Float64()*2), nil, nil); err != nil {
 			return r, err
 		}
 		days -= 15. / 1440
 	} else {
-		days -= 2. / 24 * marketVariation(.3, s.random.Float64())
+		days -= 2. / 24 * randomVariation(.3, s.random.Float64())
 		size := 0
 		for _, p := range people {
 			size += p.amount
 		}
-		display := min(1, max(0, 2./3*marketVariation(.5, s.random.Float64())*math.Sqrt(float64(size))*max(.75, skill)))
+		display := min(1, max(0, 2./3*randomVariation(.5, s.random.Float64())*math.Sqrt(float64(size))*max(.75, skill)))
 		en, de, found, err := s.marketTable(ctx, place.id, display, 1+1/max(1, skill*skill), 1+exactness)
 		if err != nil {
 			return r, err
@@ -910,10 +469,10 @@ func (s *simulation) marketTable(ctx context.Context, town int, display, variati
 	rowEn := []string{fairEn, formatNumber(frequency, false)}
 	rowDe := []string{fairDe, formatNumber(frequency, true)}
 	for _, v := range levels {
-		e, d := marketLevel(marketVariation(variation, s.random.Float64()) * v)
+		e, d := marketLevel(randomVariation(variation, s.random.Float64()) * v)
 		rowEn, rowDe = append(rowEn, e), append(rowDe, d)
 	}
-	introEn, introDe := s.marketGetText(ctx, 2049+int(s.random.Float64()*2))
+	introEn, introDe, _ := s.getText(ctx, 2049+int(s.random.Float64()*2))
 	en = append(en, introEn, marketFormatTable([]string{"Fair Good", "Fair Annual Frequency", "Arms", "Food", "Manufactured Goods", "Raw Materials", "Luxury Goods"}, [][]string{rowEn}))
 	de = append(de, introDe, marketFormatTable([]string{"Jahresmarktgut", "Jahresmarkthäufigkeit", "Waffen", "Nahrung", "Gebrauchsgüter", "Rohmaterialien", "Luxusgüter"}, [][]string{rowDe}))
 	var seeds [4]float64 // Random_Integer(Rnd,1,1000): amount, sale, buy, selection
@@ -941,7 +500,7 @@ func (s *simulation) marketTable(ctx context.Context, town int, display, variati
 		}
 		var values []string
 		for i, v := range []float64{max(stored, 0), sale, buy} {
-			values = append(values, formatNumber(s.marketReportRound(ctx, marketVariation(variation, sinRnd(float64(id)*seeds[i]))*v, exactness), false))
+			values = append(values, formatNumber(s.reportRound(ctx, randomVariation(variation, sinRnd(float64(id)*seeds[i]))*v, exactness), false))
 		}
 		pricesEn = append(pricesEn, append([]string{fmt.Sprintf("%s (#%d)", nameEn, id)}, values...))
 		german := []string{fmt.Sprintf("%s (Nr. %d)", nameDe, id)}
@@ -955,7 +514,7 @@ func (s *simulation) marketTable(ctx context.Context, town int, display, variati
 		return "", "", false, err
 	}
 	if len(pricesEn) > 0 {
-		introEn, introDe := s.marketGetText(ctx, 2051+int(s.random.Float64()*2))
+		introEn, introDe, _ := s.getText(ctx, 2051+int(s.random.Float64()*2))
 		en = append(en, introEn, marketFormatTable([]string{"Item", "Available Amount", "Selling Price", "Buying Price"}, pricesEn))
 		de = append(de, introDe, marketFormatTable([]string{"Gegenstand", "Verfügbare Menge", "Verkaufspreis", "Kaufspreis"}, pricesDe))
 	}

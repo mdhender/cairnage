@@ -153,8 +153,8 @@ func TestActionForageRejected(t *testing.T) {
 		{"no time", `'c#21',0`, "", 2, "0.125", "Error\nTime"},
 		{"too young", `'c#21',1`, "UPDATE tkey_character SET dd_age=5 WHERE id_character=21;", 2, "0.125", "Error\nToo young: D'Arcy."},
 		{"unable", `'c#21',1`, "UPDATE tkey_character SET dd_current_freshness=0 WHERE id_character=21;", 2, "0.125", "Error\nUnable: D'Arcy."},
-		{"in town", `'c#21',1`, "INSERT INTO tkey_habitation(id_habitation,fi_map,fi_x_coord,fi_y_coord,fi_region) VALUES(40,1,3,8,1); UPDATE tkey_group SET fi_habitation=40,fi_map=0,fi_x_coord=0,fi_y_coord=0 WHERE id_group=31;",
-			2, "0.125", "Error\nNot in the location."},
+		{"in town", `'c#21',1`, "INSERT INTO tkey_habitation(id_habitation,ds_habitation_name,fi_map,fi_x_coord,fi_y_coord,fi_region) VALUES(40,'Fell',1,3,8,1); UPDATE tkey_group SET fi_habitation=40,fi_map=0,fi_x_coord=0,fi_y_coord=0 WHERE id_group=31;",
+			2, "0.125", "Error\nNot in Fell."}, // Check_GOB_OK names the location with Name_Of
 		{"near town", `'c#21',1`, "INSERT INTO tkey_habitation(id_habitation,fi_map,fi_x_coord,fi_y_coord,fi_region,dn_size) VALUES(40,1,3,8,1,.9);",
 			2, "0.125", "D'Arcy is too close to town."},
 		{"water", `'c#21',1`, "UPDATE tkey_area SET fi_terrain_type=12;", 2, "0.125", "FOR cannot yet forage on water."},

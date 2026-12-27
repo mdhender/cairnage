@@ -56,17 +56,14 @@ func (s *simulation) oddJobs(ctx context.Context, o executionOrder, r orderResul
 func (s *simulation) findOddJob(ctx context.Context, o executionOrder, result *orderResult, p restMember) (int, string, string, error) {
 	days := result.preparation
 	var town, class, profession int
-	var health, age, maturity, intelligence, standard, level, base, charisma, will, sign float64
+	var health, level, base, charisma float64
 	var illusion, blocked, monster bool
-	err := s.db.QueryRowContext(ctx, `SELECT c.fi_soul_in_habitation,c.db_illusion,iif(c.db_soul_materializing,c.dd_current_soul_health,c.dd_current_health),c.dd_age,coalesce(r.dn_maturity_age,15),
- c.dn_intelligence,coalesce(r.dn_intelligence,3),c.db_imprisoned OR c.db_currently_moving OR
- EXISTS(SELECT 1 FROM trel_character_x_mutation WHERE fi_possessing_character=c.id_character),coalesce(r.db_monster_type,0),
- c.fi_character_class,coalesce(fi_profession_category,0),c.dn_class_level,coalesce(dn_odd_job_income_base,0),c.dn_charisma,c.dn_willpower,
- EXISTS(SELECT 1 FROM trel_character_x_karmic_sign WHERE fi_character=c.id_character AND fi_karmic_sign=9 AND NOT db_momentarily_ineffective)
- + CASE WHEN c.cf_numerological_number<>0 AND c.cf_numerological_number IN (di_numerological_number,di_numerological_number2) THEN .25 ELSE 0 END
+	err := s.db.QueryRowContext(ctx, `SELECT c.fi_soul_in_habitation,c.db_illusion,iif(c.db_soul_materializing,c.dd_current_soul_health,c.dd_current_health),
+ c.db_imprisoned OR c.db_currently_moving OR EXISTS(SELECT 1 FROM trel_character_x_mutation WHERE fi_possessing_character=c.id_character),coalesce(r.db_monster_type,0),
+ c.fi_character_class,coalesce(fi_profession_category,0),c.dn_class_level,coalesce(dn_odd_job_income_base,0),c.dn_charisma
  FROM tkey_character c LEFT JOIN tkey_race r ON id_race=c.fi_race LEFT JOIN tfix_character_class ON id_character_class=c.fi_character_class
- LEFT JOIN tfix_karmic_sign ON id_karmic_sign=9 WHERE c.id_character=?`, p.id).
-		Scan(&town, &illusion, &health, &age, &maturity, &intelligence, &standard, &blocked, &monster, &class, &profession, &level, &base, &charisma, &will, &sign)
+ WHERE c.id_character=?`, p.id).
+		Scan(&town, &illusion, &health, &blocked, &monster, &class, &profession, &level, &base, &charisma)
 	if err != nil {
 		return 0, "", "", err
 	}
@@ -76,16 +73,16 @@ func (s *simulation) findOddJob(ctx context.Context, o executionOrder, result *o
 	if town <= 0 {
 		return 2, "Odd jobs require a character directly in a settlement.", "Gelegenheitsarbeiten erfordern einen Charakter direkt in einer Siedlung.", nil
 	}
-	// Have_Minimum_Ableness calls Current_Ableness with its defaults:
-	// physical immaturity is ignored. Age_Of(..., True) normalizes to 15.
-	ability := math.Sqrt(p.fresh) * health
-	if age < maturity {
-		ability *= age / maturity
+	// Have_Minimum_Ableness calls Current_Ableness with its defaults.
+	ability, err := s.currentAbleness(ctx, p.id, true, true)
+	if err != nil {
+		return 0, "", "", err
 	}
-	if intelligence < standard/3 {
-		ability *= math.Pow(3*intelligence/standard, 2)
+	age, err := s.standardAge(ctx, p.id)
+	if err != nil {
+		return 0, "", "", err
 	}
-	if blocked || p.dead || p.hospital || p.slave || age*15 < 5*maturity || ability < .1 {
+	if blocked || p.dead || p.hospital || p.slave || age < 5 || ability < .1 {
 		return 2, p.en + " cannot work.", p.de + " kann nicht arbeiten.", nil
 	}
 	var population, supply, watch, dislike float64
@@ -186,7 +183,11 @@ func (s *simulation) findOddJob(ctx context.Context, o executionOrder, result *o
 	// Under_Siege is an empty function (msim_military:47). Only the
 	// report rounds the income; Give_Money_To receives the full amount.
 	income := days*level*base*min(3, math.Sqrt(population/10000))*supply*bonus + .5
-	income *= attributeEffect(charisma) * (1 + sign*math.Sqrt(attributeEffect(will))) * worker.vary(1./3)
+	wealth, err := s.karmicIndicator(ctx, p.id, 9)
+	if err != nil {
+		return 0, "", "", err
+	}
+	income *= attributeEffect(charisma) * (1 + wealth) * worker.vary(1./3)
 	if _, err := s.giveMoney(ctx, restCharacter, p.id, income); err != nil {
 		return 0, "", "", err
 	}

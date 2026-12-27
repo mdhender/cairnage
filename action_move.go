@@ -245,13 +245,12 @@ func (s *simulation) walkTraveler(ctx context.Context, r orderResult, p restMemb
 		return nil, "Refusing night travel is not yet supported.", "Der Verzicht auf Nachtreisen wird noch nicht unterstützt.", nil
 	}
 	var simple, blocked bool
-	var standard, age, maturity, intelligence, raceIntelligence, constitution, health, fresh float64
-	var axis int
+	var standard, constitution float64
+	var axis, equipment int
 	var phys37, phys7 bool
 	err := s.db.QueryRowContext(ctx, `WITH calendar AS (SELECT sum(di_number_of_days) year FROM tfix_month WHERE id_month>0)
  SELECT c.fi_race,coalesce(r.db_nocturnal,0),coalesce(c.dn_applying_stealth,0),coalesce(r.dn_constitution,3),c.dn_constitution,
- coalesce(c.dd_age,0),coalesce(r.dn_maturity_age,0),coalesce(c.dn_intelligence,0),coalesce(r.dn_intelligence,0),
- coalesce(c.dd_current_health,0),coalesce(c.dd_current_freshness,0),coalesce(c.dn_strength,0),
+ coalesce(c.fi_current_equipment,0),coalesce(c.dn_strength,0),
  iif(c.fi_origin_habitation>0,-coalesce(h.fi_region,0),c.fi_origin_region),m.dn_area_size,pl.dn_chaos_level,
  coalesce(((?2+dl_scenario_starting_day-2)%year)*12/year+1,0),coalesce(c.dy_half_axis,1),coalesce(c.dd_traverse_point,0),
  coalesce((SELECT di_speed_bonus FROM tdta_character_duty JOIN tfix_duty_type ON id_duty_type=fi_duty_type WHERE fi_character=?1),0),
@@ -271,7 +270,7 @@ func (s *simulation) walkTraveler(ctx context.Context, r orderResult, p restMemb
  FROM tkey_character c JOIN tkey_race r ON id_race=c.fi_race JOIN tkey_map m ON id_map=c.fi_body_map
  JOIN tkey_plane pl ON id_plane=m.fi_plane LEFT JOIN tkey_habitation h ON id_habitation=c.fi_origin_habitation
  CROSS JOIN calendar JOIN tkey_Mystic_Realms_scenario ON id_scenario=?5 WHERE id_character=?1`, p.id, s.date, s.game, rec.night != nil, s.scenario).
-		Scan(&j.race, &j.nocturnal, &j.stealth, &standard, &constitution, &age, &maturity, &intelligence, &raceIntelligence, &health, &fresh, &j.strength,
+		Scan(&j.race, &j.nocturnal, &j.stealth, &standard, &constitution, &equipment, &j.strength,
 			&j.home, &j.side, &j.planeChaos, &j.season, &axis, &j.sal.tp, &j.duty, &phys37, &phys7, &j.overload,
 			&j.minX, &j.maxX, &j.minY, &j.maxY, &simple, &blocked)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -288,17 +287,12 @@ func (s *simulation) walkTraveler(ctx context.Context, r orderResult, p restMemb
 	}
 	j.sal.axis = axis
 	j.conRel = constitution / standard
-	// Current_Ableness (mstd_character:1412). Make_Travel_Character keeps
-	// the default b_ignore_physical_immaturity, so only the mind counts.
-	j.ableness = 1
-	if age < maturity {
-		j.ableness *= age / maturity
+	// Make_Travel_Character keeps the default b_ignore_physical_immaturity.
+	// The traveler is on the material plane, so not inside spirit space.
+	if j.ableness, err = s.currentAbleness(ctx, p.id, true, true, false); err != nil {
+		return nil, "", "", err
 	}
-	if intelligence < raceIntelligence/3 {
-		j.ableness *= (3 * intelligence / raceIntelligence) * (3 * intelligence / raceIntelligence)
-	}
-	j.ableness *= sqrtNonNegative(fresh) * max(health, 0)
-	if j.hindrance, err = s.walkHindrance(ctx, p.id); err != nil {
+	if j.hindrance, err = s.currentHindranceFactor(ctx, p.id, equipment); err != nil {
 		return nil, "", "", err
 	}
 	if j.carried, err = s.walkCarried(ctx, p.id); err != nil {
@@ -346,65 +340,6 @@ func (s *simulation) walkRoute(ctx context.Context, j *walkJourney, steps string
 	}
 }
 
-// Current_Hindrance_Factor (mstd_character:2425) for the current equipment.
-// Body zones are weighted in ascending ID order (#115).
-func (s *simulation) walkHindrance(ctx context.Context, character int) (float64, error) {
-	type slot struct {
-		item   int
-		amount float64
-	}
-	owned, err := s.tradeRows(ctx, func(rows *sql.Rows, v *slot) error { return rows.Scan(&v.item, &v.amount) },
-		`SELECT fi_item,iif(dl_amount=0 AND dn_fraction<.1,dn_fraction,round(dl_amount+dn_fraction,6)) FROM trel_character_x_item WHERE fi_character=? ORDER BY fi_item`, character)
-	if err != nil || len(owned) == 0 {
-		return 1, err
-	}
-	type worn struct {
-		item, zone, amount int
-		factor             float64
-	}
-	items, err := s.tradeRows(ctx, func(rows *sql.Rows, v *worn) error { return rows.Scan(&v.item, &v.zone, &v.amount, &v.factor) },
-		`SELECT w.fi_item,w.fi_body_zone,w.dl_amount,a.dn_hindrance_factor FROM tkey_character c JOIN trel_equipment_x_item_worn w ON w.fi_equipment=c.fi_current_equipment
- JOIN tkey_item i ON id_item=w.fi_item JOIN tfix_armor_type a ON id_armor_type=i.fi_armor_hindrance_type
- WHERE c.id_character=? AND i.fi_armor_hindrance_type>0 ORDER BY w.fi_item,w.fi_body_zone`, character)
-	if err != nil {
-		return 1, err
-	}
-	var zones [20]float64
-	for i := range zones {
-		zones[i] = 1
-	}
-	for _, w := range items {
-		for i := range owned {
-			if owned[i].item != w.item {
-				continue
-			}
-			n := min(w.amount, int(owned[i].amount))
-			owned[i].amount = max(0, owned[i].amount-float64(n))
-			for z := range zones {
-				if n > 0 && w.zone&(1<<z) != 0 {
-					zones[z] *= pow(w.factor, float64(n))
-				}
-			}
-			break
-		}
-	}
-	weights, err := s.tradeRows(ctx, func(rows *sql.Rows, v *float64) error { return rows.Scan(v) },
-		`SELECT coalesce(dn_hindrance_weighting,0) FROM tfix_body_zone WHERE NOT db_combined AND id_body_zone>0 ORDER BY id_body_zone`)
-	if err != nil {
-		return 1, err
-	}
-	total := 0.
-	for i, w := range weights {
-		if i < len(zones) {
-			total += zones[i] * w
-		}
-	}
-	if total == 0 {
-		total = 1
-	}
-	return roundEven(total, 6), nil
-}
-
 // Character_transport_weight minus Character_Self_Carry_Weight_Reduction
 // (msim_movement:3281,3313). The sum ignores item amounts (#116).
 func (s *simulation) walkCarried(ctx context.Context, character int) (float64, error) {
@@ -416,39 +351,15 @@ func (s *simulation) walkCarried(ctx context.Context, character int) (float64, e
 	return weight, err
 }
 
-// Skill_Level (trained level times attribute factor) and the factor
-// Skill_Utensil_Factor applies when no utensil is owned.
+// Skill_Level and Skill_Utensil_Factor. The traveler owns no scouting or
+// charting utensil, so no break test runs.
 func (s *simulation) walkSkill(ctx context.Context, character, skill int) (float64, error) {
-	const attributes = "charisma intelligence supernaturalism willpower morality consistency agility beauty constitution quickness strength perception size"
-	var trained, utensils float64
-	var amateur bool
-	var values, exponents [13]float64
-	dest := []any{&trained, &amateur, &utensils}
-	columns := ""
-	for i, a := range strings.Fields(attributes) {
-		columns += ",c.dn_" + a + ",s.dn_" + a + "_factor_exponent"
-		dest = append(dest, &values[i], &exponents[i])
-	}
-	err := s.db.QueryRowContext(ctx, `SELECT coalesce(dn_effective_skill_level,0),db_allow_amateur_level,
- coalesce((SELECT exp(sum(ln(dn_skill_factor_when_not_used))) FROM trel_skill_utensil WHERE fi_skill=?2 AND fi_location_restriction IN (0,4)),1)`+columns+`
- FROM tkey_character c JOIN tfix_skill s ON id_skill=?2 LEFT JOIN trel_character_x_skill ON fi_character=id_character AND fi_skill=id_skill AND NOT db_momentarily_forgotten
- WHERE id_character=?1 AND (fi_special_ability_needed=0 OR db_special_ability_only_for_spellcasting OR EXISTS(
- SELECT 1 FROM trel_character_x_special_ability WHERE fi_character=?1 AND fi_special_ability=fi_special_ability_needed AND NOT db_momentarily_ineffective))`, character, skill).Scan(dest...)
-	if errors.Is(err, sql.ErrNoRows) {
-		return 0, nil
-	}
+	level, err := s.skillLevel(ctx, character, skill)
 	if err != nil {
 		return 0, err
 	}
-	factor := 1.
-	for i, v := range values {
-		factor *= pow(attributeEffect(v), exponents[i])
-	}
-	factor = sqrtNonNegative(factor)
-	if amateur {
-		trained = max(trained, min(1, factor/2))
-	}
-	return trained * factor * utensils, nil
+	utensils, _, err := s.skillUtensilFactor(ctx, character, skill)
+	return level * utensils, err
 }
 
 // Get_Area_Data, Set_Terrain_Speed_Bonus and Set_Travel_Mode_Data.

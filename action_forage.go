@@ -41,10 +41,11 @@ type forageRun struct {
 	dateEn, dateDe    string
 	world, x, y, town int
 	building, dungeon int
+	place             gameObject // gob_location
 }
 
 func (f *forageRun) add(en, de string) {
-	f.reportEn, f.reportDe = forageJoin(f.reportEn, en), forageJoin(f.reportDe, de)
+	f.reportEn, f.reportDe = concatTexts(f.reportEn, en), concatTexts(f.reportDe, de)
 }
 
 // myr_FORage (morg_player_order_code:4931–5030). Preparation_Days_Over has
@@ -75,28 +76,23 @@ func (s *simulation) forageAction(ctx context.Context, o executionOrder, r order
 
 // Location_Of_Until(forager, habitation, area, building, dungeon).
 func (s *simulation) forageLocation(ctx context.Context, f *forageRun) error {
-	var group int
-	var err error
+	g := gameObject{kind: restCharacter, id: f.id}
 	if f.group {
-		group = f.id
-	} else {
-		err = s.db.QueryRowContext(ctx, `SELECT fi_soul_in_group,fi_soul_in_habitation,fi_soul_in_building,fi_soul_in_dungeon,
- iif(db_separated_soul,fi_soul_map,fi_body_map),iif(db_separated_soul,fi_soul_x_coord,fi_body_x_coord),iif(db_separated_soul,fi_soul_y_coord,fi_body_y_coord)
- FROM tkey_character WHERE id_character=?`, f.id).Scan(&group, &f.town, &f.building, &f.dungeon, &f.world, &f.x, &f.y)
-		if err != nil {
-			return err
-		}
+		g.kind = restGroup
 	}
-	seen := map[int]bool{}
-	for group > 0 && !seen[group] {
-		seen[group] = true
-		err = s.db.QueryRowContext(ctx, `SELECT fi_parent_group,fi_habitation,fi_building,fi_dungeon,fi_map,fi_x_coord,fi_y_coord FROM tkey_group WHERE id_group=?`, group).
-			Scan(&group, &f.town, &f.building, &f.dungeon, &f.world, &f.x, &f.y)
-		if err != nil {
-			return err
-		}
+	at, err := s.physicalLocationOf(ctx, g, false)
+	f.place = at
+	switch at.kind {
+	case gobArea:
+		f.world, f.x, f.y = at.id, at.id2, at.id3
+	case gobHabitation:
+		f.town = at.id
+	case gobBuilding:
+		f.building = at.id
+	case gobDungeon:
+		f.dungeon = at.id
 	}
-	return nil
+	return err
 }
 
 // Forage (msim_character_actions:376–860), hunting on land.
@@ -147,7 +143,7 @@ func (s *simulation) forage(ctx context.Context, f *forageRun, urgent, fields, l
 			return 0, err
 		}
 		f.en, f.de = f.people[0].en, f.people[0].de
-		f.pronounEn, f.pronounDe = foragePronoun(sex)
+		f.pronounEn, f.pronounDe = personalPronoun(sex)
 		f.theyEn, f.theyDe = f.pronounEn, f.pronounDe
 	}
 	ok, err := s.forageEnsure(ctx, f, area)
@@ -211,10 +207,10 @@ func (s *simulation) forage(ctx context.Context, f *forageRun, urgent, fields, l
 		if encumbrance, err = s.forageEncumbrance(ctx, f.id, travel); err != nil {
 			return 0, err
 		}
-		if hindrance, err = s.forageHindrance(ctx, f.id, travel); err != nil {
+		if hindrance, err = s.currentHindranceFactor(ctx, f.id, travel); err != nil {
 			return 0, err
 		}
-		if ability, err = s.forageAbleness(ctx, f.id, false, false, false); err != nil {
+		if ability, err = s.currentAbleness(ctx, f.id, false, false, false); err != nil {
 			return 0, err
 		}
 	}
@@ -225,7 +221,7 @@ func (s *simulation) forage(ctx context.Context, f *forageRun, urgent, fields, l
 			// The illegal fields branch needs Forage_Create_Warrant.
 			return reject("FOR cannot yet take food from other people's fields.", "FOR kann noch keine Nahrung von fremden Feldern nehmen.")
 		}
-		en, de := s.forageText(ctx, s.forageSelect(898, 2), nil, nil)
+		en, de := s.filledText(ctx, s.randomSelect(898, 2), nil, nil)
 		f.add(en, de)
 	}
 	game := math.Pow(timber+.5, .75)
@@ -251,11 +247,11 @@ func (s *simulation) forage(ctx context.Context, f *forageRun, urgent, fields, l
 			skill = total / float64(f.size)
 		}
 	} else {
-		level, err := s.forageSkillLevel(ctx, f.id, 13)
+		level, err := s.skillLevel(ctx, f.id, 13)
 		if err != nil {
 			return 0, err
 		}
-		utensils, rejected, err := s.forageUtensils(ctx, p, 13, 0)
+		utensils, rejected, err := s.skillUtensilFactor(ctx, f.id, 13)
 		if err != nil {
 			return 0, err
 		}
@@ -294,7 +290,7 @@ func (s *simulation) forage(ctx context.Context, f *forageRun, urgent, fields, l
 	for _, m := range f.people {
 		morality := s.random.Float64() < .1
 		loyalty := s.random.Float64() < .1
-		agreed, en, de, err := s.forageLoyalty(ctx, forageCheck{id: m.id, danger: danger, legality: legality, wealth: .75, urgent: urgent,
+		agreed, en, de, err := s.loyaltyCheck(ctx, loyaltyArgs{id: m.id, danger: danger, legality: legality, wealth: .75, urgent: urgent,
 			verbEn: verbEn, verbDe: verbDe, keepMorality: !morality, keepLoyalty: !loyalty})
 		if err != nil {
 			return 0, err
@@ -328,7 +324,7 @@ func (s *simulation) forage(ctx context.Context, f *forageRun, urgent, fields, l
 		food = math.RoundToEven(food*((3-1./3)*math.Pow(d, 3)+1./3)*100) / 100
 	}
 	if food <= 0 {
-		en, de := s.forageText(ctx, s.forageSelectOf(832, 826), []any{f.en, terrainEn, f.theyEn}, []any{f.de, terrainDe, f.theyDe, f.size})
+		en, de := s.filledText(ctx, s.forageSelectOf(832, 826), []any{f.en, terrainEn, f.theyEn}, []any{f.de, terrainDe, f.theyDe, f.size})
 		f.add(en, de)
 		return 5, s.forageDone(ctx, f, 0)
 	}
@@ -339,16 +335,16 @@ func (s *simulation) forage(ctx context.Context, f *forageRun, urgent, fields, l
 	if f.group {
 		for _, m := range f.people {
 			if m.kind == restCharacter {
-				if err := s.forageExperience(ctx, m.id, 13, test, 1/float64(f.size)); err != nil {
+				if err := s.skillExperienceByDoing(ctx, m.id, 13, test, 1/float64(f.size), 1); err != nil {
 					return 0, err
 				}
 			}
 		}
-	} else if err := s.forageExperience(ctx, f.id, 13, test, 1); err != nil {
+	} else if err := s.skillExperienceByDoing(ctx, f.id, 13, test, 1, 1); err != nil {
 		return 0, err
 	}
 	daysEn, daysDe := forageDuration(f.days)
-	amountEn, amountDe := forageAmount(food)
+	amountEn, amountDe := s.forageAmount(ctx, food)
 	ratio := food / (f.days * float64(f.size))
 	status := 6
 	if ratio <= .2*(.75+.5*s.random.Float64()) {
@@ -363,10 +359,10 @@ func (s *simulation) forage(ctx context.Context, f *forageRun, urgent, fields, l
 		if status == 6 {
 			f.reportEn = strings.ReplaceAll(f.reportEn, "successful", "almost succesful")
 			f.reportDe = strings.ReplaceAll(f.reportDe, "erfolgreich", "nahezu erfolgreich")
-			en, de = s.forageText(ctx, s.forageSelect(827, 2), nil, nil)
+			en, de = s.filledText(ctx, s.randomSelect(827, 2), nil, nil)
 			f.add(en, de)
 			if wrong := s.random.Float64() < .5; wrong && growth <= .6 {
-				en, de = s.forageText(ctx, 831, nil, nil)
+				en, de = s.filledText(ctx, 831, nil, nil)
 				f.add(en, de)
 			}
 		}
@@ -414,11 +410,11 @@ func (s *simulation) forageGiveCharacter(ctx context.Context, id, item int, amou
 
 // Eff_Skill_Level(member, foraging) with all defaults, for Eff_Skill_Level_GOL.
 func (s *simulation) forageMemberSkill(ctx context.Context, m restMember) (float64, bool, error) {
-	var equipment, group int
-	if err := s.db.QueryRowContext(ctx, `SELECT fi_current_equipment,fi_soul_in_group FROM tkey_character WHERE id_character=?`, m.id).Scan(&equipment, &group); err != nil {
+	var equipment int
+	if err := s.db.QueryRowContext(ctx, `SELECT fi_current_equipment FROM tkey_character WHERE id_character=?`, m.id).Scan(&equipment); err != nil {
 		return 0, false, err
 	}
-	ability, err := s.forageAbleness(ctx, m.id, false, true)
+	ability, err := s.currentAbleness(ctx, m.id, false, true)
 	if err != nil {
 		return 0, false, err
 	}
@@ -426,16 +422,15 @@ func (s *simulation) forageMemberSkill(ctx context.Context, m restMember) (float
 	if err != nil {
 		return 0, false, err
 	}
-	hindrance, err := s.forageHindrance(ctx, m.id, equipment)
+	hindrance, err := s.currentHindranceFactor(ctx, m.id, equipment)
 	if err != nil {
 		return 0, false, err
 	}
-	level, err := s.forageSkillLevel(ctx, m.id, 13)
+	level, err := s.skillLevel(ctx, m.id, 13)
 	if err != nil {
 		return 0, false, err
 	}
-	p := &supplyPerson{simulation: s, id: m.id}
-	utensils, rejected, err := s.forageUtensils(ctx, p, 13, group)
+	utensils, rejected, err := s.skillUtensilFactor(ctx, m.id, 13)
 	if err != nil || rejected {
 		return 0, rejected, err
 	}
@@ -447,16 +442,23 @@ func (s *simulation) forageMemberSkill(ctx context.Context, m restMember) (float
 // (#40) and Check_Constellation_Of_Spheres exits without a target.
 func (s *simulation) forageEnsure(ctx context.Context, f *forageRun, area bool) (bool, error) {
 	o, r := f.o, f.r
+	// Check_GOB_OK names the location for 2209 and the leading sentence.
+	placeEn, placeDe := "somewhere", "irgendwo"
+	if f.place.kind != gobNone {
+		var err error
+		if placeEn, placeDe, err = s.checkGOBName(ctx, f.place, o.position); err != nil {
+			return false, err
+		}
+	}
 	failed := false
 	fail := func(id int, en, de []any) error {
 		if !failed {
-			date, datum, err := s.restDate(ctx)
+			// Leading_Sentence_For_User_Error (morg_player_order_execution:2130).
+			lead, leitung, err := s.leadingSentence(ctx, o, f.place, [2]string{f.en, f.de}, [2]string{"something", "etwas"}, [2]string{placeEn, placeDe}, [2]string{"<#1> was foraging", "<#1> nach Nahrung suchen sollte"})
 			if err != nil {
 				return err
 			}
-			lead := s.fillTemplate(ctx, "<#1> was foraging", false, []any{f.en})
-			leitung := s.fillTemplate(ctx, "<#1> nach Nahrung suchen sollte", true, []any{f.de})
-			if err := s.orderText(ctx, o, r, 90, []any{date, lead}, []any{datum, leitung}); err != nil {
+			if err := s.orderText(ctx, o, r, 90, lead, leitung); err != nil {
 				return err
 			}
 			failed = true
@@ -464,7 +466,7 @@ func (s *simulation) forageEnsure(ctx context.Context, f *forageRun, area bool) 
 		return s.orderText(ctx, o, r, id, en, de)
 	}
 	if !area {
-		return false, fail(2209, []any{"the location"}, []any{"der Ort"})
+		return false, fail(2209, []any{placeEn}, []any{placeDe})
 	}
 	if err := s.restLink(ctx, o, r, true); err != nil {
 		return false, err
@@ -484,11 +486,11 @@ func (s *simulation) forageEnsure(ctx context.Context, f *forageRun, area bool) 
 		if p.kind != restCharacter {
 			continue
 		}
-		age, err := s.forageAge(ctx, p.id)
+		age, err := s.standardAge(ctx, p.id)
 		if err != nil {
 			return false, err
 		}
-		ability, err := s.forageAbleness(ctx, p.id, true, true)
+		ability, err := s.currentAbleness(ctx, p.id, true, true)
 		if err != nil {
 			return false, err
 		}
@@ -575,7 +577,7 @@ func (s *simulation) forageSuccessText(ctx context.Context, f *forageRun, terrai
 	for _, v := range order {
 		en, de = append(en, v[0]), append(de, v[1])
 	}
-	return s.forageText(ctx, id, en, de)
+	return s.filledText(ctx, id, en, de)
 }
 
 // Minutes_To_Time_Description, simplified to days or hours.
@@ -595,24 +597,8 @@ func forageDuration(days float64) (string, string) {
 	return n + " hours", n + " Stunden"
 }
 
-// Report_Round(x, 3) for whole digits. A negative digit count makes VBA's
-// Round raise an error, and the handler returns zero (#124).
-func forageReportRound(x float64) float64 {
-	if x == 0 {
-		return 0
-	}
-	order := math.Floor(math.Log10(math.Abs(x))) + 1
-	digits := 3 - order
-	if digits < 0 {
-		return 0
-	}
-	scale := math.Pow(10, digits)
-	result := math.RoundToEven(math.Abs(x)*scale) / scale
-	return max(result, math.Pow(10, order-1))
-}
-
 // Forage_Food_Amount_Report_Text (msim_character_actions:832).
-func forageAmount(food float64) (string, string) {
+func (s *simulation) forageAmount(ctx context.Context, food float64) (string, string) {
 	var en, de string
 	switch math.RoundToEven((food - math.Floor(food)) * 10) {
 	case 1, 9:
@@ -622,7 +608,7 @@ func forageAmount(food float64) (string, string) {
 	case 5, 6, 7, 8:
 		en, de = "nearly ", "fast "
 	}
-	n := math.RoundToEven(forageReportRound(food))
+	n := math.RoundToEven(s.reportRound(ctx, food, 3))
 	switch {
 	case n <= 0:
 		return "not even one day", "nicht mal einen Tag"

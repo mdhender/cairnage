@@ -19,7 +19,7 @@ func TestTravelHindranceZoneOrder(t *testing.T) {
  INSERT INTO trel_equipment_x_item_worn(fi_equipment,fi_item,fi_body_zone,dl_amount) VALUES(1,900,2,1);
  INSERT INTO trel_character_x_item(fi_character,fi_item,dl_amount) VALUES(21,900,1);
  UPDATE tkey_character SET fi_travel_equipment=1,fi_current_equipment=1 WHERE id_character=21;`)
-	h, err := s.walkHindrance(t.Context(), 21)
+	h, err := s.currentHindranceFactor(t.Context(), 21, 1)
 	if err != nil || h != .625 {
 		t.Fatalf("hindrance %g: %v", h, err)
 	}

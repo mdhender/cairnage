@@ -215,7 +215,7 @@ func (j *walkJourney) speed(a walkingArea) walkSpeed {
 		}
 		d += walkLog(max(j.ableness, walkZero)) - 2*min(1, math.Abs(j.stealth)) + j.duty + walkLog(j.conRel) + walkLog(max(j.hindrance, walkZero))
 		capacity := 7 * j.strength // Carry_Capacity_per_Strength
-		enc := walkEncumbrance(capacity, j.carried)
+		enc := currentEncumbranceFactorCalc(capacity, j.carried)
 		if rel := j.carried / capacity; rel > 1 {
 			d -= (rel - 1) * j.overload // Overload_Speed_Bonus
 		}
@@ -251,18 +251,6 @@ func (j *walkJourney) speed(a walkingArea) walkSpeed {
 		return night
 	}
 	return day
-}
-
-// Current_Encumbrance_Factor_Calc (mstd_character:2382).
-func walkEncumbrance(capacity, weight float64) float64 {
-	left := capacity - weight
-	switch {
-	case left >= 0:
-		return 1
-	case (-left+capacity)/capacity > 10:
-		return 0
-	}
-	return 1 / math.Pow(2, -left/capacity)
 }
 
 // Copy Speed_Calculation's result into ttc_main.

@@ -11,16 +11,6 @@ import (
 	"strings"
 )
 
-// Game object types from mstd_global_constants.
-const (
-	groupArea       = 4
-	groupBuilding   = 5
-	groupDungeon    = 8
-	groupEstate     = 10
-	groupHabitation = 13
-	groupMap        = 15
-)
-
 const (
 	groupTimeToLeave    = 120. / 36000 // cd_TIME_TO_LEAVE_GROUP = cd_TIME_TO_JOIN_GROUP
 	groupCreationTime   = 5. / 600     // cn_GROUP_CREATION_TIME
@@ -44,10 +34,8 @@ func init() {
 		run:    soloAction((*simulation).groupLeaveOrder)}
 }
 
-// groupPlace is a Game_Object: id2 is the x coordinate or dungeon level,
+// gameObject is a Game_Object: id2 is the x coordinate or dungeon level,
 // id3 the y coordinate.
-type groupPlace struct{ kind, id, id2, id3 int }
-
 // groupOrder carries one execution of a group order.
 type groupOrder struct {
 	s    *simulation
@@ -93,7 +81,7 @@ func (s *simulation) groupCreateOrder(ctx context.Context, o executionOrder, r o
 	if ok, err := g.ensureActing(ctx); err != nil || !ok {
 		return g.finish(ctx, 2)
 	}
-	leader := groupPlace{kind: restCharacter, id: p.id}
+	leader := gameObject{kind: restCharacter, id: p.id}
 	// Translate is not ported; the player's name serves both languages (#103).
 	name := optionalString(args, 1, "")
 	en, de := name, name
@@ -104,25 +92,25 @@ func (s *simulation) groupCreateOrder(ctx context.Context, o executionOrder, r o
 	if len(en) > 70 {
 		return g.reject(ctx, "Group names longer than 70 characters", "Gruppennamen mit mehr als 70 Zeichen")
 	}
-	location, err := s.groupLocationUntilNot(ctx, leader)
+	location, err := s.locationOfUntilNot(ctx, leader, restGroup)
 	if err != nil {
 		return *g.r, err
 	}
-	direct, err := s.groupLocationOf(ctx, leader)
+	direct, err := s.locationOf(ctx, leader)
 	if err != nil {
 		return *g.r, err
 	}
 	var inEn, inDe string
 	switch location.kind {
-	case groupArea:
+	case gobArea:
 		inEn, inDe = "in the area ", "in der Gegend "
-	case groupHabitation:
+	case gobHabitation:
 		inEn, inDe = "in the town ", "in der Stadt "
-	case groupEstate:
+	case gobEstate:
 		inEn, inDe = "in the estate ", "im Landgut "
-	case groupBuilding:
+	case gobBuilding:
 		inEn, inDe = "in the building ", "im Gebäude "
-	case groupDungeon:
+	case gobDungeon:
 		inEn, inDe = "in the dungeon ", "im Verlies "
 	default:
 		// Create_GOB rejects the location type and returns id 0.
@@ -130,7 +118,7 @@ func (s *simulation) groupCreateOrder(ctx context.Context, o executionOrder, r o
 		s.record(ctx, true, "mstd_group: Create_Group", fmt.Sprintf("Group not created for character #%d", p.id))
 		return g.finish(ctx, 1)
 	}
-	placeEn, placeDe, ok, err := s.groupPlaceName(ctx, location)
+	placeEn, placeDe, ok, err := s.locationName(ctx, location)
 	if err != nil {
 		return *g.r, err
 	}
@@ -138,13 +126,13 @@ func (s *simulation) groupCreateOrder(ctx context.Context, o executionOrder, r o
 		return g.reject(ctx, "Creating a group in a nameless settlement", "Gruppengründung in einer namenlosen Siedlung")
 	}
 	joins := direct == location
-	if joins && location.kind == groupArea {
+	if joins && location.kind == gobArea {
 		// Join_Group's find step walks to the new group's subarea center.
-		same, err := s.groupSameSubarea(ctx, leader, groupSubarea{half: 1, owner: groupPlace{kind: restGroup}})
+		mine, err := s.subareaLocationIn(ctx, leader)
 		if err != nil {
 			return *g.r, err
 		}
-		if !same {
+		if !s.isSameSubareaLocation(ctx, mine, subareaLocation{axis: 1}) {
 			return g.reject(ctx, "Creating a group away from the area center", "Gruppengründung abseits der Gebietsmitte")
 		}
 	}
@@ -162,13 +150,13 @@ func (s *simulation) groupCreateOrder(ctx context.Context, o executionOrder, r o
 	}
 	var habitation, building, dungeon, level, world, x, y int
 	switch location.kind {
-	case groupHabitation:
+	case gobHabitation:
 		habitation = location.id
-	case groupBuilding:
+	case gobBuilding:
 		building = location.id
-	case groupDungeon:
+	case gobDungeon:
 		dungeon, level = location.id, location.id2
-	case groupArea:
+	case gobArea:
 		world, x, y = location.id, location.id2, location.id3
 	}
 	// Create_GOB's group branch; tkey_group defaults supply the rest.
@@ -236,7 +224,7 @@ func (s *simulation) groupJoinOrder(ctx context.Context, o executionOrder, r ord
 		return g.reject(ctx, "Groups without a name", "Gruppen ohne Namen")
 	}
 	// Unknown groups and groups without a location fail in the find step.
-	place, err := s.groupLocationUntil(ctx, groupPlace{kind: restGroup, id: group}, groupArea, groupHabitation, groupBuilding, groupDungeon)
+	place, err := s.locationOfUntil(ctx, gameObject{kind: restGroup, id: group}, gobArea, gobHabitation, gobBuilding, gobDungeon)
 	if err != nil {
 		return *g.r, err
 	}
@@ -276,7 +264,7 @@ func (s *simulation) groupLeaveOrder(ctx context.Context, o executionOrder, r or
 			return *g.r, err
 		}
 	}
-	location, err := s.groupLocationOf(ctx, groupPlace{kind: restCharacter, id: p.id})
+	location, err := s.locationOf(ctx, gameObject{kind: restCharacter, id: p.id})
 	if err != nil {
 		return *g.r, err
 	}
@@ -309,7 +297,7 @@ func (s *simulation) groupLeaveOrder(ctx context.Context, o executionOrder, r or
 func (g *groupOrder) preflight(ctx context.Context) (bool, error) {
 	// Every path walks the executor's location first; a parent cycle
 	// stops here as the source would hang (#102).
-	if _, err := g.s.groupLocationUntil(ctx, groupPlace{kind: restCharacter, id: g.p.id}, groupArea, groupHabitation, groupBuilding, groupDungeon); err != nil {
+	if _, err := g.s.locationOfUntil(ctx, gameObject{kind: restCharacter, id: g.p.id}, gobArea, gobHabitation, gobBuilding, gobDungeon); err != nil {
 		return false, err
 	}
 	var separated, quirk bool
@@ -373,8 +361,8 @@ func (g *groupOrder) join(ctx context.Context, group int, asLeader bool) (int, b
 	if err := g.text(ctx, 8323, []any{date, g.p.en}, []any{datum, g.p.de}); err != nil {
 		return 0, false, err
 	}
-	me := groupPlace{kind: restCharacter, id: g.p.id}
-	location, err := s.groupLocationOf(ctx, me)
+	me := gameObject{kind: restCharacter, id: g.p.id}
+	location, err := s.locationOf(ctx, me)
 	if err != nil {
 		return 0, false, err
 	}
@@ -389,7 +377,7 @@ func (g *groupOrder) join(ctx context.Context, group int, asLeader bool) (int, b
 	if err != nil {
 		return 0, false, err
 	}
-	if inside, err := s.groupInDungeon(ctx, groupPlace{kind: restGroup, id: group}); err != nil || inside {
+	if inside, err := s.groupInDungeon(ctx, gameObject{kind: restGroup, id: group}); err != nil || inside {
 		if err != nil {
 			return 0, false, err
 		}
@@ -438,7 +426,7 @@ func (g *groupOrder) join(ctx context.Context, group int, asLeader bool) (int, b
 // Leave_Group (msim_organizational_actions:143). location is the
 // character's Location_Of, which Ensure_Correct_Action_Parameters uses as
 // the target and requires to be a group.
-func (g *groupOrder) leave(ctx context.Context, location groupPlace, group int) (int, bool, error) {
+func (g *groupOrder) leave(ctx context.Context, location gameObject, group int) (int, bool, error) {
 	s := g.s
 	if location.kind != restGroup {
 		return 2, false, g.say(ctx, g.p.en+" is not in a group.", g.p.de+" ist in keiner Gruppe.")
@@ -527,7 +515,7 @@ func (g *groupOrder) consent(ctx context.Context, group int) (bool, error) {
 	if allied {
 		return true, nil
 	}
-	same, err := s.groupSamePosition(ctx, groupPlace{kind: restCharacter, id: g.p.id}, groupPlace{kind: restGroup, id: group})
+	same, err := s.groupSamePosition(ctx, gameObject{kind: restCharacter, id: g.p.id}, gameObject{kind: restGroup, id: group})
 	return same || allow, err
 }
 
@@ -543,7 +531,11 @@ func (g *groupOrder) appointSelf(ctx context.Context, group int) error {
 	}
 	// cd_APPOINT_LEADER_MINIMUM_ABLENESS and _AGE apply to the new leader
 	// and to the group: Have_Minimum_Age needs one old enough soul.
-	ableness, age, err := s.groupAbleness(ctx, g.p.id)
+	ableness, err := s.currentAbleness(ctx, g.p.id, true, true)
+	if err != nil {
+		return err
+	}
+	age, err := s.standardAge(ctx, g.p.id)
 	if err != nil {
 		return err
 	}
@@ -567,7 +559,11 @@ func (g *groupOrder) appointSelf(ctx context.Context, group int) error {
 		return err
 	}
 	for _, id := range ids {
-		a, years, err := s.groupAbleness(ctx, id)
+		a, err := s.currentAbleness(ctx, id, true, true)
+		if err != nil {
+			return err
+		}
+		years, err := s.standardAge(ctx, id)
 		if err != nil {
 			return err
 		}
@@ -620,9 +616,9 @@ func (g *groupOrder) find(ctx context.Context, group int) (found, rejected bool,
 	if !exists {
 		return notFound()
 	}
-	me := groupPlace{kind: restCharacter, id: g.p.id}
-	target := groupPlace{kind: restGroup, id: group}
-	location, err := s.groupLocationOf(ctx, me)
+	me := gameObject{kind: restCharacter, id: g.p.id}
+	target := gameObject{kind: restGroup, id: group}
+	location, err := s.locationOf(ctx, me)
 	if err != nil {
 		return false, false, err
 	}
@@ -633,7 +629,11 @@ func (g *groupOrder) find(ctx context.Context, group int) (found, rejected bool,
 		}
 	}
 	if !trivial {
-		reachable, err := s.groupReachable(ctx, me, target)
+		start, err := s.physicalLocationOf(ctx, me, false)
+		if err != nil {
+			return false, false, err
+		}
+		reachable, err := s.trivialCaseReaches(ctx, target, start)
 		if err != nil {
 			return false, false, err
 		}
@@ -655,31 +655,31 @@ func (g *groupOrder) find(ctx context.Context, group int) (found, rejected bool,
 		}
 	}
 	g.days -= groupFindTime
-	mine, err := s.groupLocationUntil(ctx, location, groupArea, groupHabitation, groupBuilding, groupDungeon)
+	mine, err := s.locationOfUntil(ctx, location, gobArea, gobHabitation, gobBuilding, gobDungeon)
 	if err != nil {
 		return false, false, err
 	}
-	above, err := s.groupLocationOf(ctx, target)
+	above, err := s.locationOf(ctx, target)
 	if err != nil {
 		return false, false, err
 	}
-	theirs, err := s.groupLocationUntil(ctx, above, groupArea, groupHabitation, groupBuilding, groupDungeon)
+	theirs, err := s.locationOfUntil(ctx, above, gobArea, gobHabitation, gobBuilding, gobDungeon)
 	if err != nil {
 		return false, false, err
 	}
 	if mine != theirs && mine != target {
 		return notFound()
 	}
-	if above.kind == groupArea {
-		sub, err := s.groupSubareaIn(ctx, target)
+	if above.kind == gobArea {
+		theirs, err := s.subareaLocationIn(ctx, target)
 		if err != nil {
 			return false, false, err
 		}
-		same, err := s.groupSameSubarea(ctx, me, sub)
+		mine, err := s.subareaLocationIn(ctx, me)
 		if err != nil {
 			return false, false, err
 		}
-		if !same {
+		if !s.isSameSubareaLocation(ctx, mine, theirs) {
 			// Movement_Main would walk to the target's subarea.
 			_, err := g.reject(ctx, "Joining a group in another part of the area", "Beitritt zu einer Gruppe in einem anderen Teil des Gebiets")
 			return false, true, err
@@ -691,17 +691,11 @@ func (g *groupOrder) find(ctx context.Context, group int) (found, rejected bool,
 // text is Get_Text and Fill_Template_Text_List. Create_Group passes a
 // formatted string to +ID, so CLng fails and the tag stays (#99).
 func (g *groupOrder) text(ctx context.Context, id int, en, de []any) error {
-	s := g.s
-	var text, german string
-	err := s.db.QueryRowContext(ctx, `UPDATE tkey_text SET dl_times_used=dl_times_used+1 WHERE id_text=? RETURNING coalesce(dm_text,''),coalesce(dm_text_german,'')`, id).Scan(&text, &german)
-	if errors.Is(err, sql.ErrNoRows) {
-		s.record(ctx, true, "mstd_string_and_text: Get_Text", fmt.Sprintf("Unknown text #%d", id))
+	text, german, ok := g.s.getText(ctx, id)
+	if !ok {
 		return nil
 	}
-	if err != nil {
-		return err
-	}
-	return g.say(ctx, s.fillTemplate(ctx, text, false, en), s.fillTemplate(ctx, german, true, de))
+	return g.say(ctx, g.s.fillTemplate(ctx, text, false, en), g.s.fillTemplate(ctx, german, true, de))
 }
 
 // Group_Default_Name (mstd_group:852) picks the same variant in both
@@ -754,11 +748,12 @@ func groupPronouns(ctx context.Context, s *simulation, character int) (groupPron
 	if err := s.db.QueryRowContext(ctx, `SELECT coalesce(fi_sex,0) FROM tkey_character WHERE id_character=?`, character).Scan(&sex); err != nil {
 		s.record(ctx, true, "mstd_grammar: Get_Gramatical_Gender", err.Error())
 	}
+	he, er := personalPronoun(sex)
 	switch sex {
 	case 1:
-		return groupPronoun{"she", "her"}, groupPronoun{"sie", "ihre"}
+		return groupPronoun{he, "her"}, groupPronoun{er, "ihre"}
 	case 2:
-		return groupPronoun{"he", "his"}, groupPronoun{"er", "seine"}
+		return groupPronoun{he, "his"}, groupPronoun{er, "seine"}
 	}
-	return groupPronoun{"it", "its"}, groupPronoun{"es", "seine"}
+	return groupPronoun{he, "its"}, groupPronoun{er, "seine"}
 }

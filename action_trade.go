@@ -193,7 +193,7 @@ func (s *simulation) marketList(ctx context.Context, slots []marketSlot, money [
 				panic("Create_Enumeration_Text: subscript out of range") // #86
 			}
 			n := math.RoundToEven(money[i])
-			amount, betrag := marketNumber(n, false, "less than one", "one"), marketNumber(n, true, "weniger als einen", "einen")
+			amount, betrag := numberDescription(n, false, "less than one", "one"), numberDescription(n, true, "weniger als einen", "einen")
 			unit, einheit := "shilling", "Schilling"
 			if n > 1 {
 				unit, einheit = "shillings", "Schillinge"
@@ -204,26 +204,6 @@ func (s *simulation) marketList(ctx context.Context, slots []marketSlot, money [
 		en, de = append(en, e), append(de, d)
 	}
 	return marketJoin(en, "and"), marketJoin(de, "und"), nil
-}
-
-// Number_Description (mstd_string_and_text:1225) for whole numbers.
-func marketNumber(n float64, german bool, zero, one string) string {
-	words := []string{"two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"}
-	if german {
-		words = []string{"zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun", "zehn", "elf", "zwölf"}
-	}
-	switch whole := math.Trunc(n); {
-	case n < 0 || n != whole:
-		return formatNumber(n, german)
-	case n == 0:
-		return zero
-	case n == 1:
-		return one
-	case n <= 12:
-		return words[int(n)-2]
-	default:
-		return formatNumber(whole, false)
-	}
 }
 
 // Minutes_To_Time_Description, simplified to whole minutes.
@@ -287,21 +267,21 @@ func (s *simulation) marketBuy(ctx context.Context, o executionOrder, r orderRes
 		return r, err
 	}
 	// Physical_Location_Of; a building inside a town sends a carrier boy.
-	place, err := s.marketPlace(ctx, r.actor, marketArea, marketTown, marketBuilding, marketDungeon)
+	place, err := s.marketPlace(ctx, r.actor, gobArea, gobHabitation, gobBuilding, gobDungeon)
 	if err != nil {
 		return r, err
 	}
 	carrier := false
-	if place.kind == marketBuilding {
-		outer, err := s.marketPlace(ctx, executor{kind: marketBuilding, id: place.id}, marketTown, marketEstate)
+	if place.kind == gobBuilding {
+		outer, err := s.marketPlace(ctx, executor{kind: gobBuilding, id: place.id}, gobHabitation, gobEstate)
 		if err != nil {
 			return r, err
 		}
-		if outer.kind == marketTown {
+		if outer.kind == gobHabitation {
 			place, carrier = outer, true
 		}
 	}
-	ok, err := s.marketEnsure(ctx, o, &r, people, n, place, []int{marketTown, marketArea}, [2]string{"<#1> was buying <#2>", "<#1> <#2> kaufen sollte"}, true, false)
+	ok, err := s.marketEnsure(ctx, o, &r, people, n, place, []int{gobHabitation, gobArea}, [2]string{"<#1> was buying <#2>", "<#1> <#2> kaufen sollte"}, true, false)
 	if err != nil || !ok {
 		return r, err
 	}
@@ -347,14 +327,14 @@ func (s *simulation) marketBuy(ctx context.Context, o executionOrder, r orderRes
 	}
 	const minimum = 20. / 600 // cd_BUY_MINIMUM_TIME_TO_BUY
 	factor := 1.
-	if place.kind == marketArea {
+	if place.kind == gobArea {
 		factor = 4
 	}
 	if days < factor*minimum*float64(len(slots))/max(skill, 1) {
 		r.userError = 1
 		return r, s.orderText(ctx, o, &r, 625, []any{n.heEn}, []any{n.heDe})
 	}
-	if place.kind == marketArea {
+	if place.kind == gobArea {
 		// Only food (gcl_ITEM_FOOD) can be bought on an estate (5490-5513).
 		if slices.ContainsFunc(slots, func(slot marketSlot) bool { return slot.item == 2 }) {
 			return r, marketReject{"Buying food from estates is not supported yet.", "Der Kauf von Nahrung auf Landgütern wird noch nicht unterstützt."}
@@ -422,7 +402,7 @@ func (s *simulation) marketBuy(ctx context.Context, o executionOrder, r orderRes
 		case buyNotEnoughStored:
 			enough, enoughSpent = append(enough, got), append(enoughSpent, spent)
 		}
-		days -= minimum * marketVariation(.2, s.randomRoll()) / max(skill, 1)
+		days -= minimum * randomVariation(.2, s.randomRoll()) / max(skill, 1)
 		if days < minimum/max(skill, 1) && l < len(slots)-1 {
 			break
 		}
@@ -498,7 +478,7 @@ func (s *simulation) marketBuy(ctx context.Context, o executionOrder, r orderRes
 		}
 		for _, list := range [][]marketSlot{bought, part, became, enough} {
 			for _, slot := range list {
-				if err := s.marketChangeItem(ctx, owner, r.actor.id, slot.item, slot.amount, slot.condition); err != nil {
+				if err := s.changeItemAmount(ctx, owner, r.actor.id, slot.item, slot.amount, slot.condition); err != nil {
 					return r, err
 				}
 			}
@@ -512,7 +492,7 @@ func (s *simulation) marketBuy(ctx context.Context, o executionOrder, r orderRes
 	if n.group {
 		err = s.marketGroupExperience(ctx, r.actor.id, 1, exp, days)
 	} else {
-		err = s.marketExperience(ctx, r.actor.id, 1, exp, days)
+		err = s.skillExperienceByDoing(ctx, r.actor.id, marketTrading, 1, exp, days)
 	}
 	if err != nil {
 		return r, err
@@ -575,7 +555,7 @@ func (s *simulation) marketBuyKernel(ctx context.Context, town int, slot marketS
 	}
 	i := items[index]
 	// Trading_Skill_Price_Factor (6123).
-	variation := 1 / (.7 + skill*.1*marketVariation(.15, s.random.Float64()))
+	variation := 1 / (.7 + skill*.1*randomVariation(.15, s.random.Float64()))
 	price := max(buyPrice*variation, 0)
 	if price <= 0 {
 		s.record(ctx, true, proc, "Market has items for sale with an invalid price")
@@ -672,8 +652,8 @@ func (s *simulation) marketBuyKernel(ctx context.Context, town int, slot marketS
 			return 0, 0, 0, 1, err
 		}
 	}
-	buy := price * marketVariation(.05, s.randomRoll()) / variation
-	sale *= marketVariation(.05, s.randomRoll())
+	buy := price * randomVariation(.05, s.randomRoll()) / variation
+	sale *= randomVariation(.05, s.randomRoll())
 	_, err = s.db.ExecContext(ctx, `UPDATE trel_market_x_item SET dd_buy_price=?,dd_sale_price=?,dd_amount_stored=? WHERE fi_market=? AND fi_item=?`, buy, sale, stored, town, slot.item)
 	return code, spent, bought, quality, err
 }

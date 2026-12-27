@@ -89,11 +89,11 @@ func (s *simulation) marketSell(ctx context.Context, o executionOrder, r orderRe
 	if err != nil {
 		return r, err
 	}
-	place, err := s.marketPlace(ctx, r.actor, marketTown, marketDungeon)
+	place, err := s.marketPlace(ctx, r.actor, gobHabitation, gobDungeon)
 	if err != nil {
 		return r, err
 	}
-	if ok, err := s.marketEnsure(ctx, o, &r, people, n, place, []int{marketTown}, [2]string{}, true, true); err != nil || !ok {
+	if ok, err := s.marketEnsure(ctx, o, &r, people, n, place, []int{gobHabitation}, [2]string{}, true, true); err != nil || !ok {
 		return r, err
 	}
 	date, datum, err := s.restDate(ctx)
@@ -209,7 +209,7 @@ func (s *simulation) marketSell(ctx context.Context, o executionOrder, r orderRe
 			}
 		}
 		sum += earned
-		days -= sellMinimum * marketVariation(.2, s.randomRoll()) / max(skill, 1)
+		days -= sellMinimum * randomVariation(.2, s.randomRoll()) / max(skill, 1)
 		if days < sellMinimum/max(skill, 1) && l < len(slots)-1 {
 			exceeded = true
 			break
@@ -311,7 +311,7 @@ func (s *simulation) marketSell(ctx context.Context, o executionOrder, r orderRe
 		if total <= 1 {
 			unit, einheit = "shilling", "Schilling"
 		}
-		money, geld := marketNumber(total, false, "no", "")+" "+unit, marketNumber(total, true, "einen", "")+" "+einheit
+		money, geld := numberDescription(total, false, "no", "")+" "+unit, numberDescription(total, true, "einen", "")+" "+einheit
 		if err := s.orderText(ctx, o, &r, 643, []any{money, purse}, []any{geld, besitz}); err != nil {
 			return r, err
 		}
@@ -322,7 +322,7 @@ func (s *simulation) marketSell(ctx context.Context, o executionOrder, r orderRe
 	owner := marketOwner(r.actor.kind)
 	for _, list := range [][]marketSlot{allSold, noCapacity, tooLow} {
 		for _, slot := range list {
-			if err := s.marketChangeItem(ctx, owner, r.actor.id, slot.item, -slot.amount, slot.condition); err != nil {
+			if err := s.changeItemAmount(ctx, owner, r.actor.id, slot.item, -slot.amount, slot.condition); err != nil {
 				return r, err
 			}
 		}
@@ -330,7 +330,7 @@ func (s *simulation) marketSell(ctx context.Context, o executionOrder, r orderRe
 	// 'If gob_seller.id = gci_CHARACTER' compares the ID with 6 (#91).
 	exp := math.Sqrt(float64(len(slots))) * .2 / max(skill, 1)
 	if r.actor.id == restCharacter {
-		err = s.marketExperience(ctx, r.actor.id, 1.5, exp, days)
+		err = s.skillExperienceByDoing(ctx, r.actor.id, marketTrading, 1.5, exp, days)
 	} else {
 		err = s.marketGroupExperience(ctx, r.actor.id, 1.5, exp, days)
 	}
@@ -403,7 +403,7 @@ func (s *simulation) marketSellKernel(ctx context.Context, town, item int, amoun
 	}
 	largest := 100 / price // cd_TRANSACTION_SIZE_MAX_PRICE
 	consumption := i.consumption * days
-	factor := .7 + skill*.1*marketVariation(.15, s.random.Float64()) // Trading_Skill_Price_Factor
+	factor := .7 + skill*.1*randomVariation(.15, s.random.Float64()) // Trading_Skill_Price_Factor
 	sale := i.sale * factor
 	old, condition := i.stored, i.condition
 	units := func(x float64) float64 { return tradeUnits(x, divisible) }

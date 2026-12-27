@@ -7,7 +7,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
 	"math"
 	"strconv"
 	"strings"
@@ -49,7 +48,7 @@ type chatPerson struct {
 	point, intelligence                           float64
 	en, de                                        string
 	exec                                          executor
-	loc                                           chatPlace
+	loc                                           gameObject
 }
 
 func (s *simulation) chatLoad(ctx context.Context, id int) (chatPerson, error) {
@@ -76,7 +75,7 @@ func (s *simulation) chatLoad(ctx context.Context, id int) (chatPerson, error) {
 	if _, err = s.restArea(ctx, &p.exec); err != nil {
 		return p, err
 	}
-	p.loc, err = s.chatLocationOf(ctx, chatPlace{kind: restCharacter, id: id})
+	p.loc, err = s.locationOf(ctx, gameObject{kind: restCharacter, id: id})
 	return p, err
 }
 
@@ -94,7 +93,6 @@ type chatTalk struct {
 var chatUnsupported = map[string][2]string{
 	"hidden":   {"CHAT cannot search for a target who may be hidden yet.", "CHAT kann noch nicht nach einem möglicherweise verborgenen Ziel suchen."},
 	"subarea":  {"CHAT cannot walk to a target elsewhere in the area yet.", "CHAT kann noch nicht zu einem Ziel an anderer Stelle des Gebiets gehen."},
-	"fleet":    {"CHAT does not support fleets yet.", "CHAT unterstützt noch keine Flotten."},
 	"keywords": {"CHAT does not support keywords yet.", "CHAT unterstützt noch keine Stichworte."},
 	"trusted":  {"CHAT with characters of the same position or an information alliance is not supported yet.", "CHAT mit Charakteren derselben Position oder eines Informationsbündnisses wird noch nicht unterstützt."},
 	"rumors":   {"CHAT with a target who can tell rumors is not supported yet.", "CHAT mit einem Ziel, das Gerüchte erzählen kann, wird noch nicht unterstützt."},
@@ -236,11 +234,11 @@ func (s *simulation) chatAssess(ctx context.Context, actor, target chatPerson) (
 	if t.find.status != chatFindFound {
 		return t, nil
 	}
-	from, err := s.chatPhysicalOf(ctx, chatPlace{kind: restCharacter, id: actor.id})
+	from, err := s.physicalLocationOf(ctx, gameObject{kind: restCharacter, id: actor.id}, true)
 	if err != nil {
 		return t, err
 	}
-	to, err := s.chatPhysicalOf(ctx, chatPlace{kind: restCharacter, id: target.id})
+	to, err := s.physicalLocationOf(ctx, gameObject{kind: restCharacter, id: target.id}, true)
 	if err != nil {
 		return t, err
 	}
@@ -248,23 +246,18 @@ func (s *simulation) chatAssess(ctx context.Context, actor, target chatPerson) (
 		t.elsewhere = true
 		return t, nil
 	}
-	if target.loc.kind == chatArea {
-		a, err := s.chatSubarea(ctx, chatPlace{kind: restCharacter, id: actor.id})
+	if target.loc.kind == gobArea {
+		a, err := s.subareaLocationIn(ctx, gameObject{kind: restCharacter, id: actor.id})
 		if err != nil {
 			return t, err
 		}
-		b, err := s.chatSubarea(ctx, chatPlace{kind: restCharacter, id: target.id})
+		b, err := s.subareaLocationIn(ctx, gameObject{kind: restCharacter, id: target.id})
 		if err != nil {
 			return t, err
 		}
-		switch {
-		case a.fleet || b.fleet:
-			t.unsupported = "fleet"
-		case !chatSameSubarea(a, b):
+		if !s.isSameSubareaLocation(ctx, a, b) {
 			// Movement_Main toward the target's subarea location.
 			t.unsupported = "subarea"
-		}
-		if t.unsupported != "" {
 			return t, nil
 		}
 	}
@@ -288,16 +281,6 @@ func (s *simulation) chatTrust(ctx context.Context, actor, target chatPerson) (b
 	return allied, err
 }
 
-// chatGetText is Get_Text: it counts the use and warns on unknown texts.
-func (s *simulation) chatGetText(ctx context.Context, id int) (string, string) {
-	var en, de string
-	err := s.db.QueryRowContext(ctx, `UPDATE tkey_text SET dl_times_used=dl_times_used+1 WHERE id_text=? RETURNING coalesce(dm_text,''),coalesce(dm_text_german,'')`, id).Scan(&en, &de)
-	if err != nil {
-		s.record(ctx, true, "mstd_string_and_text: Get_Text", fmt.Sprintf("Unknown text #%d", id))
-	}
-	return en, de
-}
-
 // chatAdd is Add_Text_to_Report for any report.
 func (s *simulation) chatAdd(ctx context.Context, report int, en, de string) error {
 	if en == "" && de == "" {
@@ -313,28 +296,8 @@ func (s *simulation) chatSay(ctx context.Context, report, first, n int, en, de [
 	if n > 1 {
 		id += int(s.random.Float64() * float64(n))
 	}
-	text, german := s.chatGetText(ctx, id)
+	text, german, _ := s.getText(ctx, id)
 	return s.chatAdd(ctx, report, s.fillTemplate(ctx, text, false, en), s.fillTemplate(ctx, german, true, de))
-}
-
-// Name_Of for the location in Leading_Sentence_For_User_Error.
-func (s *simulation) chatPlaceName(ctx context.Context, g chatPlace) (string, string, error) {
-	var en, de string
-	var err error
-	switch g.kind {
-	case chatArea: // Area_Name with gci_AREA_NAME_WITH_MAP_NAME
-		err = s.db.QueryRowContext(ctx, `SELECT coalesce(max(ds_map_name),''),coalesce(max(ds_map_name_german),'') FROM tkey_map WHERE id_map=?`, g.id).Scan(&en, &de)
-		coords := fmt.Sprintf(" (%d/%d)", g.x, g.y)
-		return en + coords, de + coords, err
-	case chatHabitat:
-		err = s.db.QueryRowContext(ctx, `SELECT coalesce(max(ds_habitation_name),'') FROM tkey_habitation WHERE id_habitation=?`, g.id).Scan(&en)
-		return en, en, err
-	case chatBuilding:
-		err = s.db.QueryRowContext(ctx, `SELECT coalesce(max(ds_building_name),''),coalesce(max(ds_building_name_german),'') FROM tkey_building WHERE id_building=?`, g.id).Scan(&en, &de)
-	case chatDungeon:
-		err = s.db.QueryRowContext(ctx, `SELECT coalesce(max(ds_dungeon_name),''),coalesce(max(ds_dungeon_name_german),'') FROM tkey_dungeon WHERE id_dungeon=?`, g.id).Scan(&en, &de)
-	}
-	return en, de, err
 }
 
 // Check_GOB_OK (mstd_character_actions_check:285) hides the names of
@@ -357,19 +320,6 @@ func chatUnopposed(skill, test float64) float64 {
 	return .5 + math.Atan((skill-test+1)*math.Tan(1.4*math.Pi))/math.Pi
 }
 
-// Number_Description (mstd_string_and_text:1225) for counts.
-func chatNumber(n int, german bool) string {
-	words := []string{"no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"}
-	if german {
-		// Chat_Tell_From_List passes "einem" as the zero word.
-		words = []string{"einem", "ein", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun", "zehn", "elf", "zwölf"}
-	}
-	if n >= 0 && n < len(words) {
-		return words[n]
-	}
-	return strconv.Itoa(n)
-}
-
 // Decrease_Time_For_Telling_Story (:3921): two seconds per character.
 func chatTellingTime(en, de string) float64 {
 	return float64(max(utf8.RuneCountInString(en), utf8.RuneCountInString(de))) * 2 / 86400
@@ -386,36 +336,26 @@ func (s *simulation) chatTalk(ctx context.Context, o executionOrder, r *orderRes
 	if err != nil {
 		return 0, err
 	}
-	// Leading_Sentence_For_User_Error (morg_player_order_execution:2130).
-	var lead string
-	var leadDe string
-	{
-		var desc, beschreibung string
-		err := s.db.QueryRowContext(ctx, `SELECT coalesce(max(ds_order_description),''),coalesce(max(ds_order_description_german),'') FROM tfix_order WHERE id_order_code=?`, o.code).Scan(&desc, &beschreibung)
-		if err != nil {
-			return 0, err
-		}
-		lead = s.fillTemplate(ctx, desc, false, []any{actor.en, targetEn})
-		leadDe = s.fillTemplate(ctx, beschreibung, true, []any{actor.de, targetDe})
-		place, err := s.chatPhysicalOf(ctx, chatPlace{kind: restCharacter, id: actor.id})
-		if err != nil {
-			return 0, err
-		}
-		if chatPhysical(place.kind) {
-			en, de, err := s.chatPlaceName(ctx, place)
-			if err != nil {
-				return 0, err
-			}
-			lead = s.fillTemplate(ctx, "<#1> in <#2>", false, []any{lead, en})
-			leadDe = s.fillTemplate(ctx, "in <#2> <#1>", true, []any{leadDe, de})
-		}
+	// Leading_Sentence_For_User_Error (morg_player_order_execution:2130)
+	// at the acting character's Physical_Location_Of.
+	place, err := s.physicalLocationOf(ctx, gameObject{kind: restCharacter, id: actor.id}, true)
+	if err != nil {
+		return 0, err
+	}
+	placeEn, placeDe, _, err := s.locationName(ctx, place)
+	if err != nil {
+		return 0, err
+	}
+	lead, leadDe, err := s.leadingSentence(ctx, o, place, [2]string{actor.en, actor.de}, [2]string{targetEn, targetDe}, [2]string{placeEn, placeDe}, [2]string{})
+	if err != nil {
+		return 0, err
 	}
 	// Local_Add_Text_To_Report: the leading sentence once per Ensure call.
 	added := false
 	fail := func(id int, en, de string) error {
 		if !added {
 			added = true
-			if err := s.chatSay(ctx, r.report, 90, 1, []any{date, lead}, []any{datum, leadDe}); err != nil {
+			if err := s.chatSay(ctx, r.report, 90, 1, lead, leadDe); err != nil {
 				return err
 			}
 		}
@@ -504,7 +444,7 @@ func (s *simulation) chatTalk(ctx context.Context, o executionOrder, r *orderRes
 			return err
 		}
 		if text > 0 {
-			en, de := s.chatGetText(ctx, text)
+			en, de, _ := s.getText(ctx, text)
 			return s.chatSay(ctx, report, 2677, 2, []any{en}, []any{de})
 		}
 		return s.chatSay(ctx, report, 2885, 2, nil, nil)
@@ -545,7 +485,7 @@ func (s *simulation) chatTalk(ctx context.Context, o executionOrder, r *orderRes
 		}
 	} else {
 		id := 2986 + int(s.random.Float64()*14) // cl_TEXT_CHATTING_ABOUT_NOTHING_SPECIAL1–14
-		en, de := s.chatGetText(ctx, id)
+		en, de, _ := s.getText(ctx, id)
 		if err := s.chatAdd(ctx, r.report, en, de); err != nil {
 			return 0, err
 		}
@@ -571,7 +511,7 @@ func (s *simulation) chatTell(ctx context.Context, report, other int, actor, tar
 		roll := s.random.Float64()
 		if tellOwn && (len(deeds) == 0 || !told && roll <= 1/(1+float64(len(deeds)))) {
 			told = true
-			en, de := s.chatGetText(ctx, target.background)
+			en, de, _ := s.getText(ctx, target.background)
 			*left -= chatTellingTime(en, de)
 			if err := s.chatSay(ctx, report, 2783, 4, []any{en, target.sex}, []any{de, target.sex}); err != nil {
 				return err
@@ -592,7 +532,7 @@ func (s *simulation) chatTell(ctx context.Context, report, other int, actor, tar
 		if err := s.db.QueryRowContext(ctx, `SELECT coalesce(max(fi_quest_text),0) FROM tkey_deed WHERE id_deed=?`, deeds[i]).Scan(&quest); err != nil {
 			return err
 		}
-		en, de := s.chatGetText(ctx, quest)
+		en, de, _ := s.getText(ctx, quest)
 		*left -= chatTellingTime(en, de)
 		if err := s.chatSay(ctx, report, 2811, 4, []any{en, target.sex}, []any{de, target.sex}); err != nil {
 			return err
@@ -604,5 +544,5 @@ func (s *simulation) chatTell(ctx context.Context, report, other int, actor, tar
 	if count == 0 {
 		return nil
 	}
-	return s.chatSay(ctx, other, 2809, 2, []any{count, chatNumber(count, false)}, []any{count, chatNumber(count, true)})
+	return s.chatSay(ctx, other, 2809, 2, []any{count, numberDescription(float64(count), false, "no", "one")}, []any{count, numberDescription(float64(count), true, "einem", "ein")})
 }

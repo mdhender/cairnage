@@ -22,15 +22,6 @@ func (p *supplyPerson) balance(ctx context.Context, kind, id int) float64 {
 	return total
 }
 
-// Report_Round with 1.2 digits rounds to steps of half a leading digit.
-func mealPrice(price float64) float64 {
-	if price <= 0 {
-		return 0
-	}
-	step := math.Pow(10, math.Floor(math.Log10(price))) / 2
-	return math.Round(price/step) * step
-}
-
 func (p *supplyPerson) tavern(ctx context.Context, need float64) (float64, error) {
 	town := p.loc.town
 	level, population := 1., 0
@@ -71,7 +62,7 @@ func (p *supplyPerson) tavern(ctx context.Context, need float64) (float64, error
 		kind, id = restGroup, p.group
 	}
 	balance := p.balance(ctx, kind, id)
-	price := mealPrice(2 * need * p.price / level)
+	price := p.reportRound(ctx, 2*need*p.price/level, 1.2) // cd_HAVE_MEAL_AT_TAVERN_PRICE_EXACTNESS
 	var chosen tavern
 	var stock foodStack
 	if len(inns) > 0 {

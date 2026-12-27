@@ -11,60 +11,10 @@ import (
 	"math"
 )
 
-// Get_Character_Popularity_In_Group (mstd_character:9241): the mean mutual
-// dislike with each other body in the group, plus the soldiers of the group
-// and its subgroups weighted by size over gcn_SOLDIER_DISLIKE_CONSTANT.
-func (s *simulation) groupPopularity(ctx context.Context, character, group int) float64 {
-	const proc = "mstd_character: Get_Character_Popularity_In_Group"
-	var people, units []int
-	var amounts []float64
-	rows, err := s.db.QueryContext(ctx, `SELECT id_character FROM tkey_character JOIN tkey_group ON fi_group=id_group WHERE id_group=? ORDER BY id_character`, group)
-	if err == nil {
-		for rows.Next() {
-			var id int
-			if err = rows.Scan(&id); err != nil {
-				break
-			}
-			people = append(people, id)
-		}
-		rows.Close()
-	}
-	if err == nil {
-		rows, err = s.db.QueryContext(ctx, `SELECT id_soldier_unit,coalesce(dl_amount,0) FROM tkey_soldier_unit JOIN tkey_group ON fi_group=id_group
- WHERE id_group=?1 OR fi_parent_group=?1 ORDER BY id_soldier_unit`, group)
-	}
-	if err == nil {
-		for rows.Next() {
-			var id int
-			var amount float64
-			if err = rows.Scan(&id, &amount); err != nil {
-				break
-			}
-			units = append(units, id)
-			amounts = append(amounts, amount)
-		}
-		rows.Close()
-	}
-	if err != nil {
-		s.record(ctx, true, proc, err.Error())
-		return 0
-	}
-	var characters, soldiers float64
-	for _, other := range people {
-		if other != character {
-			characters += (s.groupDislikeCharacter(ctx, character, other) + s.groupDislikeCharacter(ctx, other, character)) / 2
-		}
-	}
-	for i, unit := range units {
-		soldiers += (s.groupDislikeCharacterSoldier(ctx, character, unit) + s.groupDislikeSoldierCharacter(ctx, unit, character)) / 2 * amounts[i]
-	}
-	return characters + soldiers/2
-}
-
-const groupDislikeProc = "mstd_game_object: Dislike_Level"
+const dislikeProc = "mstd_game_object: Dislike_Level"
 
 // Calc_Dislike (mstd_game_object:6241): logarithmic beyond ±3.
-func groupCalcDislike(x float64) float64 {
+func calcDislike(x float64) float64 {
 	if math.Abs(x) <= 3 {
 		return x
 	}
@@ -72,31 +22,22 @@ func groupCalcDislike(x float64) float64 {
 }
 
 // Calc_Dislike_Inverted (mstd_game_object:6251).
-func groupCalcDislikeInverted(x float64) float64 {
+func calcDislikeInverted(x float64) float64 {
 	if math.Abs(x) <= 3 {
 		return x
 	}
 	return math.Copysign(math.Pow(9, math.Abs(x)-3)+3-1, x)
 }
 
-// Current_Alignment (mstd_character:8412).
-func groupCurrentAlignment(morality float64) float64 {
-	a := attributeEffect(morality)
-	if a <= 1 {
-		return a - 1
-	}
-	return 1 - 1/a
-}
-
-type groupDislikePerson struct {
+type dislikePerson struct {
 	sex, race, faith, people, class, father, mother, married, heir, familiar, controller int
 	primary, secondary, pretential, home, region                                         int
 	fanatic, bastard                                                                     bool
 	loyalty, morality, charisma, beauty                                                  float64
 }
 
-func (s *simulation) groupDislikePerson(ctx context.Context, id int) (groupDislikePerson, bool) {
-	var p groupDislikePerson
+func (s *simulation) dislikePerson(ctx context.Context, id int) (dislikePerson, bool) {
+	var p dislikePerson
 	err := s.db.QueryRowContext(ctx, `SELECT coalesce(fi_sex,0),coalesce(fi_race,0),coalesce(fi_faith,0),coalesce(fi_people,0),coalesce(fi_social_class,0),
  coalesce(fi_father_of_character,0),coalesce(fi_mother_of_character,0),coalesce(fi_married_to,0),coalesce(fi_heir,0),coalesce(fi_familiar_to_character,0),
  coalesce(fi_controlling_character,0),coalesce(fi_primary_political_affiliation,0),coalesce(fi_secondary_political_affiliation,0),
@@ -106,7 +47,7 @@ func (s *simulation) groupDislikePerson(ctx context.Context, id int) (groupDisli
 			&p.primary, &p.secondary, &p.pretential, &p.home, &p.region, &p.fanatic, &p.bastard, &p.loyalty, &p.morality, &p.charisma, &p.beauty)
 	if err != nil {
 		if !errors.Is(err, sql.ErrNoRows) {
-			s.record(ctx, true, groupDislikeProc, err.Error())
+			s.record(ctx, true, dislikeProc, err.Error())
 		}
 		return p, false
 	}
@@ -114,7 +55,7 @@ func (s *simulation) groupDislikePerson(ctx context.Context, id int) (groupDisli
 }
 
 // alliance is the first of pretential, primary and secondary affiliation.
-func (p groupDislikePerson) alliance() int {
+func (p dislikePerson) alliance() int {
 	switch {
 	case p.pretential > 0:
 		return p.pretential
@@ -126,22 +67,19 @@ func (p groupDislikePerson) alliance() int {
 	return 0
 }
 
-// groupBastardsAcceptable is CBool(QDLookup("db_bastards_acceptable", ...)).
-// A missing people raises Invalid use of Null.
-func (s *simulation) groupBastardsAcceptable(ctx context.Context, people int) (bool, bool) {
+// bastardsAcceptable is QDLookup("db_bastards_acceptable", "tkey_people",
+// ...). valid is false when the lookup returns Null for a missing people
+// or value.
+func (s *simulation) bastardsAcceptable(ctx context.Context, people int) (accepted, valid bool) {
 	var ok sql.NullBool
 	err := s.db.QueryRowContext(ctx, `SELECT db_bastards_acceptable FROM tkey_people WHERE id_people=?`, people).Scan(&ok)
-	if err != nil || !ok.Valid {
-		s.record(ctx, true, groupDislikeProc, "Invalid use of Null")
-		return false, false
-	}
-	return ok.Bool, true
+	return ok.Bool, err == nil && ok.Valid
 }
 
 // Dislike_Level from one character to another (mstd_game_object:3958) with
 // b_first_impression_only. An error leaves the partial sum unscaled, as the
 // error handler returns it.
-func (s *simulation) groupDislikeCharacter(ctx context.Context, feeling, target int) float64 {
+func (s *simulation) dislikeCharacter(ctx context.Context, feeling, target int) float64 {
 	if feeling == target {
 		s.record(ctx, true, "mstd_special_type: Dislike_Level", fmt.Sprintf("Feeling character and target character #%d are the same person", feeling))
 		return -6 // cn_DISLIKE_LEVEL_SELF
@@ -151,55 +89,52 @@ func (s *simulation) groupDislikeCharacter(ctx context.Context, feeling, target 
 	if err == nil {
 		return explicit
 	}
-	a, ok := s.groupDislikePerson(ctx, feeling)
+	a, ok := s.dislikePerson(ctx, feeling)
 	if !ok {
 		s.record(ctx, true, "mstd_special_type: Dislike_Level", fmt.Sprintf("Unknown character #%d given for feeling dislike", feeling))
 		return 0
 	}
-	b, ok := s.groupDislikePerson(ctx, target)
+	b, ok := s.dislikePerson(ctx, target)
 	if !ok {
 		s.record(ctx, true, "mstd_special_type: Dislike_Level", fmt.Sprintf("Unknown character #%d given for target of dislike", target))
 		return 0
 	}
-	base := -groupCurrentAlignment(a.morality) * 1.5
+	base := -currentAlignment(a.morality) * 1.5
 	loyalty, charisma := attributeEffect(a.loyalty), attributeEffect(b.charisma)
 	switch {
 	case a.familiar == target:
-		return groupCalcDislike(base + groupCalcDislikeInverted(-4)*loyalty*charisma)
-	// The mother test reads the feeling character's own field (#101).
+		return calcDislike(base + calcDislikeInverted(-4)*loyalty*charisma)
+	// The mother test reads the feeling character's own field (#101, #125).
 	case b.father == feeling || a.mother == feeling:
 		switch {
 		case a.heir == target:
-			return groupCalcDislike(base + groupCalcDislikeInverted(-4))
+			return calcDislike(base + calcDislikeInverted(-4))
 		case !b.bastard:
-			return groupCalcDislike(base + groupCalcDislikeInverted(-3.5))
+			return calcDislike(base + calcDislikeInverted(-3.5))
 		}
-		accepted, ok := s.groupBastardsAcceptable(ctx, b.people)
-		if !ok {
-			return 0
+		// If treats a Null lookup as False (#101).
+		if accepted, _ := s.bastardsAcceptable(ctx, b.people); accepted {
+			return calcDislike(base + calcDislikeInverted(-3.5))
 		}
-		if accepted {
-			return groupCalcDislike(base + groupCalcDislikeInverted(-3.5))
-		}
-		return groupCalcDislike(base + groupCalcDislikeInverted(-3))
+		return calcDislike(base + calcDislikeInverted(-3))
 	case a.married == target:
-		return groupCalcDislike(base + groupCalcDislikeInverted(-4.5)*math.Sqrt(loyalty))
+		return calcDislike(base + calcDislikeInverted(-4.5)*math.Sqrt(loyalty))
 	case a.father == target || a.mother == target:
 		if b.heir == feeling {
-			return groupCalcDislike(base + groupCalcDislikeInverted(-3.5)*math.Sqrt(loyalty))
+			return calcDislike(base + calcDislikeInverted(-3.5)*math.Sqrt(loyalty))
 		}
-		return groupCalcDislike(base + groupCalcDislikeInverted(-3)*math.Sqrt(loyalty))
+		return calcDislike(base + calcDislikeInverted(-3)*math.Sqrt(loyalty))
 	case a.father > 0 && a.father == b.father && a.mother > 0 && a.mother == b.mother:
-		return groupCalcDislike(base + groupCalcDislikeInverted(-2.5))
+		return calcDislike(base + calcDislikeInverted(-2.5))
 	case a.father > 0 && a.father == b.father || a.mother > 0 && a.mother == b.mother:
-		return groupCalcDislike(base + groupCalcDislikeInverted(-2))
+		return calcDislike(base + calcDislikeInverted(-2))
 	case a.controller == target:
 		if b.heir == feeling {
-			return groupCalcDislike(base + groupCalcDislikeInverted(-3)*loyalty*charisma)
+			return calcDislike(base + calcDislikeInverted(-3)*loyalty*charisma)
 		}
-		return groupCalcDislike(base + groupCalcDislikeInverted(-2.5)*loyalty*charisma)
+		return calcDislike(base + calcDislikeInverted(-2.5)*loyalty*charisma)
 	case b.heir == feeling:
-		return groupCalcDislike(base + groupCalcDislikeInverted(-2)*math.Sqrt(loyalty)*math.Sqrt(charisma))
+		return calcDislike(base + calcDislikeInverted(-2)*math.Sqrt(loyalty)*math.Sqrt(charisma))
 	}
 	d := base
 	if alliance := b.alliance(); alliance > 0 && a.alliance() == alliance {
@@ -208,7 +143,7 @@ func (s *simulation) groupDislikeCharacter(ctx context.Context, feeling, target 
 		err := s.db.QueryRowContext(ctx, `SELECT db_tolerate_minor_hostilities,db_economic_cooperation+db_military_cooperation+db_arcane_cooperation
  +db_information_cooperation+db_exclude_other_alliances+db_unanimous_votes+db_secretive FROM tkey_alliance WHERE id_alliance=?`, alliance).Scan(&tolerate, &cooperation)
 		if err != nil {
-			s.record(ctx, true, groupDislikeProc, err.Error())
+			s.record(ctx, true, dislikeProc, err.Error())
 			return d
 		}
 		if tolerate {
@@ -230,11 +165,13 @@ func (s *simulation) groupDislikeCharacter(ctx context.Context, feeling, target 
 		d += .75
 	}
 	if !(a.people > 0 && a.people == b.people) && a.people > 0 && b.people > 0 {
-		d += .5 * s.groupDislikePeople(ctx, a.people, b.people)
+		d += .5 * s.dislikePeople(ctx, a.people, b.people)
 	}
 	if !a.bastard && b.bastard {
-		accepted, ok := s.groupBastardsAcceptable(ctx, a.people)
+		// CBool of a Null lookup raises Invalid use of Null (#101).
+		accepted, ok := s.bastardsAcceptable(ctx, a.people)
 		if !ok {
+			s.record(ctx, true, dislikeProc, "Invalid use of Null")
 			return d
 		}
 		if !accepted {
@@ -242,15 +179,15 @@ func (s *simulation) groupDislikeCharacter(ctx context.Context, feeling, target 
 		}
 	}
 	if a.fanatic {
-		d += .9 * s.groupDislikeFaith(ctx, a.faith, b.faith)
+		d += .9 * s.dislikeFaith(ctx, a.faith, b.faith)
 	} else {
-		d += .5 * s.groupDislikeFaith(ctx, a.faith, b.faith)
+		d += .5 * s.dislikeFaith(ctx, a.faith, b.faith)
 	}
 	if a.race == b.race {
 		var average float64
 		err := s.db.QueryRowContext(ctx, `SELECT coalesce(dn_beauty,0) FROM tkey_race WHERE id_race=?`, a.race).Scan(&average)
 		if err != nil {
-			s.record(ctx, true, groupDislikeProc, err.Error())
+			s.record(ctx, true, dislikeProc, err.Error())
 			return d
 		}
 		beauty := min(b.beauty-average, 1.5) // cn_DISLIKE_LEVEL_MAX_BEAUTY_BONUS
@@ -260,14 +197,14 @@ func (s *simulation) groupDislikeCharacter(ctx context.Context, feeling, target 
 			d -= beauty * .333
 		}
 	} else {
-		d += .8 * s.groupDislikeRace(ctx, a.race, b.race)
+		d += .8 * s.dislikeRace(ctx, a.race, b.race)
 	}
 	d -= s.traitValue(ctx, feeling, 16) - 3 // gci_TRAIT_ARROGANT
-	return groupCalcDislike(d)
+	return calcDislike(d)
 }
 
 // Dislike_Level between faiths (mstd_game_object:4250).
-func (s *simulation) groupDislikeFaith(ctx context.Context, feeling, target int) float64 {
+func (s *simulation) dislikeFaith(ctx context.Context, feeling, target int) float64 {
 	type faith struct {
 		fanatic, hierarchic bool
 		theology            int
@@ -302,11 +239,11 @@ func (s *simulation) groupDislikeFaith(ctx context.Context, feeling, target int)
 	if a.theology != b.theology {
 		d++
 	}
-	return groupCalcDislike(d)
+	return calcDislike(d)
 }
 
 // Dislike_Level between peoples (mstd_game_object:4500).
-func (s *simulation) groupDislikePeople(ctx context.Context, feeling, target int) float64 {
+func (s *simulation) dislikePeople(ctx context.Context, feeling, target int) float64 {
 	var explicit float64
 	err := s.db.QueryRowContext(ctx, `SELECT coalesce(dn_amount_of_dislike,0) FROM trel_people_dislike WHERE fi_disliking_people=? AND fi_disliked_people=?`, feeling, target).Scan(&explicit)
 	if err == nil {
@@ -333,15 +270,15 @@ func (s *simulation) groupDislikePeople(ctx context.Context, feeling, target int
 	b, ok := load(target)
 	if !ok {
 		// The source tests rs.EOF again and then reads the empty rs2 (#101).
-		s.record(ctx, true, groupDislikeProc, "No current record.")
+		s.record(ctx, true, dislikeProc, "No current record.")
 		return 0
 	}
 	d := 0.
 	if a.race > 0 && b.race > 0 && a.race != b.race {
-		d += s.groupDislikeRace(ctx, a.race, b.race) * .5
+		d += s.dislikeRace(ctx, a.race, b.race) * .5
 	}
 	if a.faith > 0 && b.faith > 0 && a.faith != b.faith {
-		d += s.groupDislikeFaith(ctx, a.faith, b.faith) * .5
+		d += s.dislikeFaith(ctx, a.faith, b.faith) * .5
 	}
 	if a.civilization != b.civilization {
 		d += 1.5
@@ -353,11 +290,11 @@ func (s *simulation) groupDislikePeople(ctx context.Context, feeling, target int
 	if a.language > 0 && a.language == b.language && d < 0 {
 		d = max(d-1, 0)
 	}
-	return groupCalcDislike(d)
+	return calcDislike(d)
 }
 
 // Dislike_Level between races (mstd_game_object:4578).
-func (s *simulation) groupDislikeRace(ctx context.Context, feeling, target int) float64 {
+func (s *simulation) dislikeRace(ctx context.Context, feeling, target int) float64 {
 	var explicit float64
 	err := s.db.QueryRowContext(ctx, `SELECT coalesce(dn_amount_of_dislike,0) FROM trel_racial_dislike WHERE fi_disliking_race=? AND fi_disliked_race=?`, feeling, target).Scan(&explicit)
 	if err == nil {
@@ -393,7 +330,7 @@ func (s *simulation) groupDislikeRace(ctx context.Context, feeling, target int) 
 		s.record(ctx, true, "mstd_special_type: Dislike_Level", fmt.Sprintf("Unknown race #%d given for target of dislike", target))
 		return 0
 	}
-	d := math.Abs(groupCurrentAlignment(a.morality) - groupCurrentAlignment(b.morality))
+	d := math.Abs(currentAlignment(a.morality) - currentAlignment(b.morality))
 	if a.nocturnal != b.nocturnal {
 		d++
 	}
@@ -409,15 +346,15 @@ func (s *simulation) groupDislikeRace(ctx context.Context, feeling, target int) 
 		}
 		d += min(1.5, sum*.07)
 	}
-	return groupCalcDislike(d)
+	return calcDislike(d)
 }
 
-type groupDislikeSoldier struct{ people, race, home int }
+type dislikeSoldier struct{ people, race, home int }
 
 // The soldier record joins tkey_urban_pop_group, so units without an urban
 // origin are unknown to Dislike_Level.
-func (s *simulation) groupDislikeSoldier(ctx context.Context, unit int) (groupDislikeSoldier, bool) {
-	var u groupDislikeSoldier
+func (s *simulation) dislikeSoldier(ctx context.Context, unit int) (dislikeSoldier, bool) {
+	var u dislikeSoldier
 	err := s.db.QueryRowContext(ctx, `SELECT coalesce(u.fi_origin_people,0),coalesce(t.fi_race,0),coalesce(p.fi_habitation,0)
  FROM tkey_soldier_unit u JOIN tkey_soldier_type t ON t.id_soldier_type=u.fi_soldier_type JOIN tkey_urban_pop_group p ON p.id_urban_pop_group=u.fi_origin_urban_pop_group
  WHERE u.id_soldier_unit=?`, unit).Scan(&u.people, &u.race, &u.home)
@@ -426,7 +363,7 @@ func (s *simulation) groupDislikeSoldier(ctx context.Context, unit int) (groupDi
 
 // Soldier_Unit_People (mstd_soldier:799). The rural lookup filters
 // fi_estate by the pop group id, as written.
-func (s *simulation) groupSoldierUnitPeople(ctx context.Context, unit int) int {
+func (s *simulation) soldierUnitPeople(ctx context.Context, unit int) int {
 	var people int
 	err := s.db.QueryRowContext(ctx, `SELECT CASE WHEN fi_origin_rural_pop_group>0 THEN coalesce((SELECT fi_people FROM tkey_rural_pop_group WHERE fi_estate=u.fi_origin_rural_pop_group),0)
  WHEN fi_origin_urban_pop_group>0 THEN coalesce((SELECT fi_people FROM tkey_urban_pop_group WHERE id_urban_pop_group=u.fi_origin_urban_pop_group),0)
@@ -438,13 +375,13 @@ func (s *simulation) groupSoldierUnitPeople(ctx context.Context, unit int) int {
 }
 
 // Dislike_Level from a character to a soldier unit (mstd_game_object:4222).
-func (s *simulation) groupDislikeCharacterSoldier(ctx context.Context, character, unit int) float64 {
-	a, ok := s.groupDislikePerson(ctx, character)
+func (s *simulation) dislikeCharacterSoldier(ctx context.Context, character, unit int) float64 {
+	a, ok := s.dislikePerson(ctx, character)
 	if !ok {
 		s.record(ctx, true, "mstd_special_type: Dislike_Level", fmt.Sprintf("Unknown character #%d given for feeling dislike", unit))
 		return 0
 	}
-	b, ok := s.groupDislikeSoldier(ctx, unit)
+	b, ok := s.dislikeSoldier(ctx, unit)
 	if !ok {
 		s.record(ctx, true, "mstd_special_type: Dislike_Level", fmt.Sprintf("Unknown soldier unit #%d given for target of dislike", character))
 		return 0
@@ -454,28 +391,28 @@ func (s *simulation) groupDislikeCharacterSoldier(ctx context.Context, character
 		d += -2
 	}
 	if a.race > 0 && b.race > 0 {
-		d += .8 * s.groupDislikeRace(ctx, a.race, b.race)
+		d += .8 * s.dislikeRace(ctx, a.race, b.race)
 	}
 	people := b.people
 	if people <= 0 {
-		people = s.groupSoldierUnitPeople(ctx, unit)
+		people = s.soldierUnitPeople(ctx, unit)
 	}
 	if a.people > 0 && people > 0 {
-		d += .5 * s.groupDislikePeople(ctx, a.people, people)
+		d += .5 * s.dislikePeople(ctx, a.people, people)
 	}
-	return groupCalcDislike(d)
+	return calcDislike(d)
 }
 
 // Dislike_Level from a soldier unit to a character (mstd_game_object:4640).
 // The target people falls back to Soldier_Unit_People of the character's
 // id, as written.
-func (s *simulation) groupDislikeSoldierCharacter(ctx context.Context, unit, character int) float64 {
-	a, ok := s.groupDislikeSoldier(ctx, unit)
+func (s *simulation) dislikeSoldierCharacter(ctx context.Context, unit, character int) float64 {
+	a, ok := s.dislikeSoldier(ctx, unit)
 	if !ok {
 		s.record(ctx, true, "mstd_special_type: Dislike_Level", fmt.Sprintf("Unknown soldier unit #%d given for feeling dislike", unit))
 		return 0
 	}
-	b, ok := s.groupDislikePerson(ctx, character)
+	b, ok := s.dislikePerson(ctx, character)
 	if !ok {
 		s.record(ctx, true, "mstd_special_type: Dislike_Level", fmt.Sprintf("Unknown character #%d given for target of dislike", character))
 		return 0
@@ -485,17 +422,17 @@ func (s *simulation) groupDislikeSoldierCharacter(ctx context.Context, unit, cha
 		d += -2
 	}
 	if a.race > 0 && b.race > 0 {
-		d += .8 * s.groupDislikeRace(ctx, a.race, b.race)
+		d += .8 * s.dislikeRace(ctx, a.race, b.race)
 	}
 	feeling, target := a.people, b.people
 	if feeling <= 0 {
-		feeling = s.groupSoldierUnitPeople(ctx, unit)
+		feeling = s.soldierUnitPeople(ctx, unit)
 	}
 	if target <= 0 {
-		target = s.groupSoldierUnitPeople(ctx, character)
+		target = s.soldierUnitPeople(ctx, character)
 	}
 	if feeling > 0 && target > 0 {
-		d += .5 * s.groupDislikePeople(ctx, feeling, target)
+		d += .5 * s.dislikePeople(ctx, feeling, target)
 	}
-	return groupCalcDislike(d)
+	return calcDislike(d)
 }

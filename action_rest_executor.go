@@ -216,58 +216,32 @@ func restDistance(name, candidate string) int {
 	return row[len(x)-1]
 }
 
-// Location_Of_Until: follow the soul for separated characters, then climb
-// containers. The outermost group is also used by Is_GOB_Available.
+// Location_Of_Until(gob, area) through Location_Of: follow the soul for
+// separated characters, then climb containers. It sets the area of a and
+// returns the outermost group, which Is_GOB_Available also uses.
 func (s *simulation) restArea(ctx context.Context, a *executor) (int, error) {
-	kind, id := a.kind, a.id
+	a.worldMap, a.x, a.y = 0, 0, 0
 	outer := 0
-	seen := map[int]bool{}
-	for id > 0 {
-		var query string
-		switch kind {
-		case restCharacter:
-			query = `SELECT iif(db_separated_soul,fi_soul_map,fi_body_map),iif(db_separated_soul,fi_soul_x_coord,fi_body_x_coord),iif(db_separated_soul,fi_soul_y_coord,fi_body_y_coord),
- fi_soul_in_group,fi_soul_in_habitation,fi_soul_in_building,fi_soul_in_dungeon,0 FROM tkey_character WHERE id_character=?`
-		case restSoldier:
-			query = `SELECT 0,0,0,fi_group,0,0,0,0 FROM tkey_soldier_unit WHERE id_soldier_unit=?`
-		case restGroup:
-			if seen[id] {
-				return outer, nil
-			}
-			seen[id] = true
-			outer = id
-			query = `SELECT fi_map,fi_x_coord,fi_y_coord,fi_parent_group,fi_habitation,fi_building,fi_dungeon,0 FROM tkey_group WHERE id_group=?`
-		case 5:
-			query = `SELECT fi_map,fi_x_coord,fi_y_coord,0,fi_habitation,0,0,fi_estate FROM tkey_building WHERE id_building=?`
-		case 8:
-			query = `SELECT fi_map,fi_x_coord,fi_y_coord,0,fi_habitation,fi_building,0,0 FROM tkey_dungeon WHERE id_dungeon=?`
-		case 10:
-			query = `SELECT fi_map,fi_x_coord,fi_y_coord,0,0,0,0,0 FROM tkey_estate WHERE id_estate=?`
-		case 13:
-			query = `SELECT fi_map,fi_x_coord,fi_y_coord,0,0,0,0,0 FROM tkey_habitation WHERE id_habitation=?`
-		default:
-			return outer, nil
-		}
-		var group, town, building, dungeon, estate int
-		err := s.db.QueryRowContext(ctx, query, id).Scan(&a.worldMap, &a.x, &a.y, &group, &town, &building, &dungeon, &estate)
-		if errors.Is(err, sql.ErrNoRows) {
-			return outer, nil
-		}
-		if err != nil || a.worldMap > 0 {
-			return outer, err
-		}
-		switch {
-		case group > 0:
-			kind, id = restGroup, group
-		case town > 0:
-			kind, id = 13, town
-		case building > 0:
-			kind, id = 5, building
-		case dungeon > 0:
-			kind, id = 8, dungeon
-		default:
-			kind, id = 10, estate
-		}
+	g := gameObject{kind: a.kind, id: a.id}
+	seen := map[gameObject]bool{}
+	if g.kind == restGroup {
+		locationCycle(seen, g)
+		outer = g.id
 	}
-	return outer, nil
+	for {
+		next, err := s.locationOf(ctx, g)
+		switch {
+		case err != nil:
+			return outer, err
+		case next.kind == gobArea:
+			a.worldMap, a.x, a.y = next.id, next.id2, next.id3
+			return outer, nil
+		case next.kind == restGroup:
+			locationCycle(seen, next)
+			outer = next.id
+		case next.kind == gobNone:
+			return outer, nil
+		}
+		g = next
+	}
 }

@@ -7,92 +7,12 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"math"
 )
 
-// Game object types from mstd_global_constants:54–80.
 const (
-	chatArea      = 4
-	chatBuilding  = 5
-	chatDungeon   = 8
-	chatEstate    = 10
-	chatHabitat   = 13
-	chatMap       = 15
-	chatNoGOB     = 0
 	chatFindFound = 7
 	chatFindFail  = 5
 )
-
-// chatPlace is a Game_Object. For dungeons x holds the level (id2).
-type chatPlace struct{ kind, id, x, y int }
-
-// Location_Of (mstd_game_object), using the soul of a separated character.
-// A map's parent (its plane) ends every walk, so it returns no object.
-func (s *simulation) chatLocationOf(ctx context.Context, g chatPlace) (chatPlace, error) {
-	var query string
-	switch g.kind {
-	case restCharacter:
-		query = `SELECT iif(db_separated_soul,fi_soul_map,fi_body_map),iif(db_separated_soul,fi_soul_x_coord,fi_body_x_coord),
- iif(db_separated_soul,fi_soul_y_coord,fi_body_y_coord),iif(db_separated_soul,fi_soul_in_habitation,fi_habitation),
- iif(db_separated_soul,fi_soul_in_building,fi_building),iif(db_separated_soul,fi_soul_in_dungeon,fi_dungeon),
- iif(db_separated_soul,fi_soul_in_dungeon_level,fi_dungeon_level),iif(db_separated_soul,fi_soul_in_group,fi_group),0,0
- FROM tkey_character WHERE id_character=?`
-	case restGroup:
-		query = `SELECT fi_map,fi_x_coord,fi_y_coord,fi_habitation,fi_building,fi_dungeon,fi_dungeon_level,0,0,fi_parent_group FROM tkey_group WHERE id_group=?`
-	case chatBuilding:
-		query = `SELECT fi_map,fi_x_coord,fi_y_coord,fi_habitation,0,0,0,0,fi_estate,0 FROM tkey_building WHERE id_building=?`
-	case chatDungeon:
-		query = `SELECT fi_map,fi_x_coord,fi_y_coord,fi_habitation,fi_building,0,0,0,0,0 FROM tkey_dungeon WHERE id_dungeon=?`
-	case chatEstate:
-		query = `SELECT fi_map,fi_x_coord,fi_y_coord,0,0,0,0,0,0,0 FROM tkey_estate WHERE id_estate=?`
-	case chatHabitat:
-		query = `SELECT fi_map,fi_x_coord,fi_y_coord,0,0,0,0,0,0,0 FROM tkey_habitation WHERE id_habitation=?`
-	case chatArea:
-		return chatPlace{kind: chatMap, id: g.id}, nil
-	default:
-		return chatPlace{}, nil
-	}
-	var m, x, y, town, building, dungeon, level, group, estate, parent sql.NullInt64
-	err := s.db.QueryRowContext(ctx, query, g.id).Scan(&m, &x, &y, &town, &building, &dungeon, &level, &group, &estate, &parent)
-	if errors.Is(err, sql.ErrNoRows) {
-		return chatPlace{}, nil
-	}
-	if err != nil {
-		return chatPlace{}, err
-	}
-	// Groups check their parent first; characters check their group last.
-	switch {
-	case parent.Int64 > 0:
-		return chatPlace{kind: restGroup, id: int(parent.Int64)}, nil
-	case m.Int64 > 0:
-		return chatPlace{kind: chatArea, id: int(m.Int64), x: int(x.Int64), y: int(y.Int64)}, nil
-	case town.Int64 > 0:
-		return chatPlace{kind: chatHabitat, id: int(town.Int64)}, nil
-	case building.Int64 > 0:
-		return chatPlace{kind: chatBuilding, id: int(building.Int64)}, nil
-	case dungeon.Int64 > 0:
-		return chatPlace{kind: chatDungeon, id: int(dungeon.Int64), x: int(level.Int64)}, nil
-	case group.Int64 > 0:
-		return chatPlace{kind: restGroup, id: int(group.Int64)}, nil
-	case estate.Int64 > 0:
-		return chatPlace{kind: chatEstate, id: int(estate.Int64)}, nil
-	}
-	return chatPlace{}, nil
-}
-
-func chatPhysical(kind int) bool {
-	return kind == chatArea || kind == chatHabitat || kind == chatBuilding || kind == chatDungeon
-}
-
-// Physical_Location_Of(gob, True) (mstd_game_object:1106) and
-// Location_Of_Until (:1039): start at the location and stop at a map.
-func (s *simulation) chatPhysicalOf(ctx context.Context, g chatPlace) (chatPlace, error) {
-	loc, err := s.chatLocationOf(ctx, g)
-	for err == nil && !chatPhysical(loc.kind) && loc.kind != chatMap && loc.kind != chatNoGOB {
-		loc, err = s.chatLocationOf(ctx, loc)
-	}
-	return loc, err
-}
 
 // chatFind is what Find_Main (msim_find:897) does for a character target.
 type chatFind struct {
@@ -107,7 +27,7 @@ type chatFind struct {
 // Only cases decided without the searching skill, search time and luck
 // rolls are ported. Positive challenge levels are reported as unsupported.
 func (s *simulation) chatFindTarget(ctx context.Context, actor, target chatPerson, position int) (chatFind, error) {
-	phys, err := s.chatPhysicalOf(ctx, chatPlace{kind: restCharacter, id: actor.id})
+	phys, err := s.physicalLocationOf(ctx, gameObject{kind: restCharacter, id: actor.id}, true)
 	if err != nil {
 		return chatFind{}, err
 	}
@@ -123,11 +43,11 @@ func (s *simulation) chatFindTarget(ctx context.Context, actor, target chatPerso
 	if position != 0 && position == target.position {
 		return chatFind{status: chatFindFound}, nil // ci_SIMPLE_CASE_FOUND
 	}
-	reached, err := s.chatReaches(ctx, chatPlace{kind: restCharacter, id: target.id}, phys)
+	reached, err := s.trivialCaseReaches(ctx, gameObject{kind: restCharacter, id: target.id}, phys)
 	if err != nil {
 		return chatFind{}, err
 	}
-	level, known, err := s.chatChallenge(ctx, actor, position, chatPlace{kind: restCharacter, id: target.id}, phys)
+	level, known, err := s.chatChallenge(ctx, actor, position, gameObject{kind: restCharacter, id: target.id}, phys)
 	if err != nil {
 		return chatFind{}, err
 	}
@@ -144,48 +64,26 @@ func (s *simulation) chatFindTarget(ctx context.Context, actor, target chatPerso
 	return chatFind{status: chatFindFound}, nil
 }
 
-// The last loop of Check_Trivial_Cases (msim_find:356–383): climb from the
-// sought object to the searcher's physical location without entering
-// habitations, dungeons or buildings.
-func (s *simulation) chatReaches(ctx context.Context, sought, phys chatPlace) (bool, error) {
-	loc := sought
-	for {
-		var err error
-		if loc, err = s.chatLocationOf(ctx, loc); err != nil {
-			return false, err
-		}
-		switch {
-		case loc == phys:
-			return true, nil
-		case loc.kind == chatMap || loc.kind == chatHabitat || loc.kind == chatDungeon || loc.kind == chatBuilding:
-			return false, nil
-		case loc.kind == chatNoGOB:
-			// Location_Of returns no object forever; the VBA loop never ends.
-			panic("Check_Trivial_Cases: location chain without a map")
-		}
-	}
-}
-
 // Get_Challenge_level (msim_find:662) for the objects between the target
 // and the searcher's physical location. known is false when Hiddeness_Of
 // might be positive; a value only proven nonpositive is returned as zero.
-func (s *simulation) chatChallenge(ctx context.Context, actor chatPerson, position int, sought, phys chatPlace) (float64, bool, error) {
-	if sought == phys || sought.kind == chatMap || sought.kind == chatNoGOB {
+func (s *simulation) chatChallenge(ctx context.Context, actor chatPerson, position int, sought, phys gameObject) (float64, bool, error) {
+	if sought == phys || sought.kind == gobMap || sought.kind == gobNone {
 		return 0, true, nil
 	}
-	sub, err := s.chatLocationOf(ctx, sought)
+	sub, err := s.locationOf(ctx, sought)
 	if err != nil {
 		return 0, false, err
 	}
 	var level float64
 	known := true
 	switch sought.kind {
-	case chatHabitat, chatBuilding, chatDungeon:
+	case gobHabitation, gobBuilding, gobDungeon:
 		// Trivial cases for places use trel_character_knows_hidden_place,
 		// stories and Game_Position_Of for places, which are not ported.
 		// They only matter if the place is hidden at all.
 		var h float64
-		table := map[int]string{chatHabitat: "habitation", chatBuilding: "building", chatDungeon: "dungeon"}[sought.kind]
+		table := map[int]string{gobHabitation: "habitation", gobBuilding: "building", gobDungeon: "dungeon"}[sought.kind]
 		err = s.db.QueryRowContext(ctx, `SELECT coalesce(max(dn_hiddeness),0) FROM tkey_`+table+` WHERE id_`+table+`=?`, sought.id).Scan(&h)
 		if err != nil {
 			return 0, false, err
@@ -200,7 +98,7 @@ func (s *simulation) chatChallenge(ctx context.Context, actor chatPerson, positi
 			}
 			found = owner == position
 		}
-		reached, err := s.chatReaches(ctx, sought, phys)
+		reached, err := s.trivialCaseReaches(ctx, sought, phys)
 		if err != nil {
 			return 0, false, err
 		}
@@ -227,7 +125,7 @@ func (s *simulation) chatChallenge(ctx context.Context, actor chatPerson, positi
 // Hiddeness_Of (msim_find:1225) for characters and groups. Without
 // applying stealth or incognito travel, every member's hiding value is at
 // most the (nonpositive) possessions bonus, so the result is not positive.
-func (s *simulation) chatHiddenness(ctx context.Context, g chatPlace) (float64, bool, error) {
+func (s *simulation) chatHiddenness(ctx context.Context, g gameObject) (float64, bool, error) {
 	if g.kind == restCharacter {
 		var imprisoned, incognito bool
 		var stealth float64
@@ -259,54 +157,13 @@ func (s *simulation) chatHiddenness(ctx context.Context, g chatPlace) (float64, 
 		level, known = max(0, cache), true // the group is only a cache
 	}
 	if parent != 0 {
-		up, ok, err := s.chatHiddenness(ctx, chatPlace{kind: restGroup, id: parent})
+		up, ok, err := s.chatHiddenness(ctx, gameObject{kind: restGroup, id: parent})
 		if err != nil {
 			return 0, false, err
 		}
 		level, known = max(level, up), known && ok
 	}
 	return level, known, nil
-}
-
-type chatSubareaLocation struct {
-	axis  int
-	point float64
-	fleet bool
-}
-
-// Subarea_Location_In (mstd_terrain_and_area:817) for a character, using
-// the group it travels in. Other locations use Subarea_Center.
-func (s *simulation) chatSubarea(ctx context.Context, g chatPlace) (chatSubareaLocation, error) {
-	loc, err := s.chatLocationOf(ctx, g)
-	if err != nil || loc.kind != chatArea && loc.kind != chatNoGOB {
-		if err == nil && (loc.kind == restCharacter || loc.kind == restGroup) {
-			return s.chatSubarea(ctx, loc)
-		}
-		return chatSubareaLocation{axis: 1}, err
-	}
-	query := `SELECT coalesce(iif(db_separated_soul,dy_soul_half_axis,dy_half_axis),0),coalesce(iif(db_separated_soul,dd_soul_traverse_point,dd_traverse_point),0),db_is_fleet FROM tkey_character WHERE id_character=?`
-	if g.kind == restGroup {
-		query = `SELECT coalesce(dy_half_axis,0),coalesce(dd_traverse_point,0),db_is_fleet FROM tkey_group WHERE id_group=?`
-	}
-	var sal chatSubareaLocation
-	err = s.db.QueryRowContext(ctx, query, g.id).Scan(&sal.axis, &sal.point, &sal.fleet)
-	return sal, err
-}
-
-// Is_Same_Subarea_Location (mstd_terrain_and_area) off the edge, with
-// gcd_NEGLIGIBLE_TRAVERSE_POINT_DISTANCE. An invalid half axis or traverse
-// point compares unequal.
-func chatSameSubarea(a, b chatSubareaLocation) bool {
-	const near = .001
-	for _, p := range []chatSubareaLocation{a, b} {
-		if p.axis < 1 || p.axis > 8 || p.point < 0 || p.point > 1 {
-			return false
-		}
-	}
-	if a.point <= near && b.point <= near {
-		return true
-	}
-	return a.axis == b.axis && math.Abs(a.point-b.point) <= near
 }
 
 // Understand_Others_Level_GOL (mstd_game_object) for two characters, with

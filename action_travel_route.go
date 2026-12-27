@@ -12,12 +12,9 @@ import (
 	"strings"
 )
 
-// gcd_NEGLIGIBLE_TRAVERSE_POINT_DISTANCE (mstd_terrain_and_area:100).
-const walkNegligible = .001
-
 // Is_Same_Subarea_Location (mstd_terrain_and_area:746) off the edge.
 func walkSame(a, b travelSAL) bool {
-	return a.tp <= walkNegligible && b.tp <= walkNegligible || a.axis == b.axis && math.Abs(a.tp-b.tp) <= walkNegligible
+	return sameSubarea(subareaLocation{axis: a.axis, point: a.tp}, subareaLocation{axis: b.axis, point: b.tp})
 }
 
 // Subarea_Route_Node_to_SAL: node 0 is the center, 1–8 the half-axis ends.
@@ -118,9 +115,9 @@ func walkDijkstra(start, target travelSAL, speed float64) ([]int, bool) {
 	}
 	connect := func(node int, a travelSAL) {
 		switch {
-		case a.tp <= walkNegligible:
+		case a.tp <= negligibleTraversePoint:
 			m[0][node], m[node][0] = 0, 0
-		case 1-a.tp <= walkNegligible:
+		case 1-a.tp <= negligibleTraversePoint:
 			k := walkNeighbor(a)
 			m[k][node], m[node][k] = 0, 0
 		default:

@@ -13,26 +13,18 @@ import (
 // neutral, legal, danger-free payment check. Arrears are a wealth gain (#57).
 func (s *simulation) hireLoyalty(ctx context.Context, h hire) (bool, error) {
 	var controller int
-	var morality, loyalty, wealth, consistency, charisma, intelligence, dislike, will, sign float64
+	var morality, loyalty, wealth, consistency, charisma, intelligence, dislike float64
 	var fanatic, bonded, main bool
 	err := s.db.QueryRowContext(ctx, `SELECT c.fi_controlling_character,c.dn_morality,c.dn_loyalty,c.cf_wealth,c.dn_consistency,
-	 coalesce(p.dn_charisma,3),coalesce(p.dn_intelligence,3),coalesce(dn_amount_of_dislike,0),c.dn_willpower,
-	 EXISTS(SELECT 1 FROM trel_character_x_karmic_sign WHERE fi_character=c.id_character AND fi_karmic_sign=9 AND NOT db_momentarily_ineffective)
-	 + CASE WHEN c.cf_numerological_number<>0 AND c.cf_numerological_number IN (di_numerological_number,di_numerological_number2) THEN .25 ELSE 0 END,
-	 c.db_fanatic,c.fi_social_class=1 OR c.db_enslaved,EXISTS(SELECT 1 FROM tkey_Mystic_Realms_position WHERE fi_game=? AND fi_main_character=c.id_character)
+	 coalesce(p.dn_charisma,3),coalesce(p.dn_intelligence,3),coalesce(dn_amount_of_dislike,0),c.db_fanatic,c.fi_social_class=1 OR c.db_enslaved,EXISTS(SELECT 1 FROM tkey_Mystic_Realms_position WHERE fi_game=? AND fi_main_character=c.id_character)
 	 FROM tkey_character c LEFT JOIN tkey_character p ON p.id_character=c.fi_controlling_character
 	 LEFT JOIN trel_character_dislike ON fi_disliking_character=c.id_character AND fi_disliked_character=p.id_character
-	 LEFT JOIN tfix_karmic_sign ON id_karmic_sign=9 WHERE c.id_character=? AND (c.fi_controlling_character<=0 OR p.id_character IS NOT NULL)`, s.game, h.id).
-		Scan(&controller, &morality, &loyalty, &wealth, &consistency, &charisma, &intelligence, &dislike, &will, &sign, &fanatic, &bonded, &main)
+	 WHERE c.id_character=? AND (c.fi_controlling_character<=0 OR p.id_character IS NOT NULL)`, s.game, h.id).
+		Scan(&controller, &morality, &loyalty, &wealth, &consistency, &charisma, &intelligence, &dislike, &fanatic, &bonded, &main)
 	if err != nil {
 		return false, err
 	}
-	alignment := attributeEffect(morality)
-	if alignment <= 1 {
-		alignment--
-	} else {
-		alignment = 1 - 1/alignment
-	}
+	alignment := currentAlignment(morality)
 	a := math.Abs(alignment)
 	gain := 2.0
 	if alignment < 0 {
@@ -46,7 +38,11 @@ func (s *simulation) hireLoyalty(ctx context.Context, h hire) (bool, error) {
 	if alignment > 0 || fanatic {
 		bonus *= math.Sqrt(1 - a)
 	}
-	bonus *= math.Pow(2, sign*math.Sqrt(attributeEffect(will)))
+	wealthSign, err := s.karmicIndicator(ctx, h.id, 9)
+	if err != nil {
+		return false, err
+	}
+	bonus *= math.Pow(2, wealthSign)
 	rational := s.traitValue(ctx, h.id, 5) - 3
 	variation := 1 + .2*attributeEffect(9/consistency)*math.Pow(.5, rational)
 	used := loyalty * .8 * math.Pow(1.4142, -max(0, rational)*bonus)

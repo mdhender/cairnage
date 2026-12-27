@@ -301,11 +301,11 @@ Movement already supplied the arrival information for this route.
 
 ## Unavailable catalog entries
 
-| Family | Codes |
-| --- | --- |
-| [Travel and access](https://github.com/mdhender/cairnage/issues/78) | EXDU EXID |
-| [Groups and units](https://github.com/mdhender/cairnage/issues/79) | ADTY CALL COSO RDTY SEFG SPSO TRSO |
-| [Encounters](https://github.com/mdhender/cairnage/issues/82) | ARR ASS ATK BFR BRB CAPT CONV CWAR ESC FREE KIDN PLND RSC SEDC SPY STEL STRP TACT THRT |
+| Family                                                                       | Codes |
+| ---------------------------------------------------------------------------- | ----- |
+| [Travel and access](https://github.com/mdhender/cairnage/issues/78)          | EXDU EXID |
+| [Groups and units](https://github.com/mdhender/cairnage/issues/79)           | ADTY CALL COSO RDTY SEFG SPSO TRSO |
+| [Encounters](https://github.com/mdhender/cairnage/issues/82)                 | ARR ASS ATK BFR BRB CAPT CONV CWAR ESC FREE KIDN PLND RSC SEDC SPY STEL STRP TACT THRT |
 | [Magic, pending spell guards](https://github.com/mdhender/cairnage/issues/4) | CAIS CASP |
-| Knowledge and quests | CLRW QUQU RVKN |
-| Settings, communication and other commands | LIST REAO REOR SEND SETA SETC SETG SETP SPAC SU |
+| Knowledge and quests                                                         | CLRW QUQU RVKN |
+| Settings, communication and other commands                                   | LIST REAO REOR SEND SETA SETC SETG SETP SPAC SU |

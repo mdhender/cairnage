@@ -31,22 +31,26 @@ WHERE dl_module_day BETWEEN ?3 AND ?4 AND (db_show_compiler_report OR fi_report_
 ORDER BY dl_module_day,id_report`
 
 // Summaries follow the ownership cache and the player's display switches
-// (:455–638, :695). Report body location rather than soul location.
+// (:455–638, :695). Show both locations when the soul is separated.
 const reportWorld = `WITH p AS (SELECT * FROM tkey_Mystic_Realms_position WHERE id_position=?1 AND fi_game=?2),
 objects(kind,id,line) AS (
  SELECT 1,id_character,printf('Character #%d %s — %s; health %.1f%%, freshness %.1f%%',id_character,
  coalesce(CASE WHEN db_alternative_language THEN cf_name_presented_german END,cf_name_presented,
  trim(coalesce(ds_first_name,'')||' '||coalesce(ds_family_name,''))),
- CASE WHEN fi_group>0 THEN 'group #'||fi_group WHEN fi_building>0 THEN 'building #'||fi_building
- WHEN fi_habitation>0 THEN 'habitation #'||fi_habitation WHEN fi_dungeon>0 THEN 'dungeon #'||fi_dungeon
- ELSE printf('map %d (%d,%d)',fi_body_map,fi_body_x_coord,fi_body_y_coord) END,
- 100*dd_current_health,100*dd_current_freshness)
+ CASE WHEN fi_body_map>0 THEN printf('map %d (%d,%d)',fi_body_map,fi_body_x_coord,fi_body_y_coord)
+ WHEN fi_building>0 THEN 'building #'||fi_building WHEN fi_dungeon>0 THEN 'dungeon #'||fi_dungeon
+ WHEN fi_group>0 THEN 'group #'||fi_group WHEN fi_habitation>0 THEN 'habitation #'||fi_habitation ELSE 'unknown' END,
+ 100*dd_current_health,100*dd_current_freshness) || CASE WHEN db_separated_soul THEN '; soul: ' ||
+ CASE WHEN fi_soul_map>0 THEN printf('map %d (%d,%d)',fi_soul_map,fi_soul_x_coord,fi_soul_y_coord)
+ WHEN fi_soul_in_building>0 THEN 'building #'||fi_soul_in_building WHEN fi_soul_in_dungeon>0 THEN 'dungeon #'||fi_soul_in_dungeon
+ WHEN fi_soul_in_group>0 THEN 'group #'||fi_soul_in_group WHEN fi_soul_in_habitation>0 THEN 'habitation #'||fi_soul_in_habitation ELSE 'unknown' END ELSE '' END
  FROM tkey_character JOIN p ON cf_ordering_game_position=id_position WHERE db_show_character_data
- UNION ALL SELECT 2,id_group,printf('Group #%d %s — %s',id_group,
+ UNION ALL SELECT 2,id_group,printf('Group #%d %s — %s; leader: %s',id_group,
  coalesce(CASE WHEN db_alternative_language THEN ds_group_name_german END,ds_group_name),
  CASE WHEN fi_parent_group>0 THEN 'parent group #'||fi_parent_group WHEN fi_building>0 THEN 'building #'||fi_building
  WHEN fi_habitation>0 THEN 'habitation #'||fi_habitation WHEN fi_dungeon>0 THEN 'dungeon #'||fi_dungeon
- ELSE printf('map %d (%d,%d)',fi_map,fi_x_coord,fi_y_coord) END)
+ ELSE printf('map %d (%d,%d)',fi_map,fi_x_coord,fi_y_coord) END,
+ CASE WHEN fi_leading_character>0 THEN 'c#'||fi_leading_character ELSE 'none' END)
  FROM tkey_group JOIN p ON cf_ordering_game_position=id_position WHERE db_show_group_data
  UNION ALL SELECT 3,id_building,printf('Building #%d %s — %s',id_building,
  coalesce(CASE WHEN db_alternative_language THEN ds_building_name_german END,ds_building_name),

@@ -138,6 +138,9 @@ func (s *simulation) generatePlayerReport(ctx context.Context, dir string, p rep
 			return false, err
 		}
 	}
+	if err := s.writePartyReport(ctx, &b, p.id); err != nil {
+		return false, err
+	}
 	path := filepath.Join(dir, fmt.Sprintf("position-%d.txt", p.id))
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err == nil {

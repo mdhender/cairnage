@@ -5,8 +5,10 @@ package cairnage
 
 import (
 	"database/sql"
+	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -164,6 +166,103 @@ func TestOfflineTwoPositions(t *testing.T) {
 	}
 	checkValue(t, resumed, `PRAGMA integrity_check`, "ok")
 	checkValue(t, resumed, `SELECT count(*) FROM pragma_foreign_key_check`, "0")
+}
+
+func TestOfflinePartyReports(t *testing.T) {
+	s := restSimulation(t, offlineFixture+equipFixture+`
+ INSERT INTO tfix_order(id_order_code,id_order_code_german,ds_order_name,ds_order_name_german,ds_basic_routine,dd_line_cost,
+ db_date_parameter,db_retry_parameter,db_repeat_parameter,db_executor_parameter,db_parallel_execution) VALUES
+ ('MOV','BEW','move','bewege','myr_MOVe',1,1,1,0,1,1),('FOR','SAM','forage','sammle_Nahrung','myr_FORage',1,1,1,1,1,1);
+ INSERT INTO trel_order_x_order_parameter VALUES('FOR','days',1,1);
+ INSERT INTO tfix_order_execution_status(id_order_execution_status) VALUES(1),(2),(4),(5);
+ UPDATE tkey_Mystic_Realms_game SET dl_report_cycle=1,dl_move_cycle=1,dn_setup_location_knowledge_radius=0;
+ UPDATE tkey_Mystic_Realms_position SET db_active=1,fi_main_character=22 WHERE id_position=12;
+ DELETE FROM tkey_soldier_unit;
+ DELETE FROM tkey_character WHERE id_character=23;
+ UPDATE tkey_group SET fi_parent_group=0,fi_map=1,fi_x_coord=3,fi_y_coord=8;
+ INSERT INTO tdta_equipment(id_equipment) VALUES(3),(4);
+ UPDATE tkey_character SET fi_controlling_character=0,dd_current_freshness=1,dn_constitution=6,dn_strength=6,
+ fi_travel_equipment=3,fi_combat_equipment=4,fi_current_equipment=4 WHERE id_character=22;
+ INSERT INTO trel_character_x_item(fi_character,fi_item,dl_amount) VALUES(21,7,1),(22,8,1);
+ INSERT INTO tkey_item(id_item,ds_item_name,dn_weight,db_edible,dn_food_supply_value,db_divisible) VALUES(2,'food',1,1,1,1);
+ INSERT INTO tfix_skill(id_skill,ds_skill_name,db_allow_amateur_level) VALUES(13,'Hunting',1);
+ INSERT INTO trel_character_x_skill(fi_character,fi_skill,dn_effective_skill_level) VALUES(21,13,4),(22,13,5);
+ UPDATE tfix_month SET di_number_of_days=30;
+ UPDATE tkey_Mystic_Realms_scenario SET dl_scenario_starting_day=1,dl_scenario_starting_year=500;
+ INSERT INTO tfix_season(id_season) VALUES(5),(6);
+ INSERT INTO trel_climate_zone_x_season(fi_climate_zone,fi_season,dn_growth_factor) VALUES(2,5,1),(2,6,1);
+ UPDATE tkey_plane SET dn_chaos_level=-1;
+ INSERT INTO tfix_terrain_type(id_terrain_type,fi_terrain_type_category,ds_terrain_type_name) VALUES(1,1,'Meadow');
+ UPDATE tkey_area SET fi_terrain_type=1,dn_current_weather=1,dn_fertility=1,dd_timber=2,fi_climate_zone=2;
+ INSERT INTO tkey_character(id_character,fi_body_map,fi_soul_map) VALUES(0,1,1);
+ INSERT INTO tfix_travel_mode(id_travel_mode) VALUES(0),(1);
+ INSERT INTO tkey_group(id_group,fi_map) VALUES(0,1);
+ INSERT INTO trel_race_travel_speed VALUES(1,1,6);`)
+	s.recalculatePositions(t.Context())
+	s.date = 12
+	base := t.TempDir()
+	reports := filepath.Join(base, "initial")
+	if n, err := s.generateReports(t.Context(), reports); err != nil || n != 2 {
+		t.Fatal(n, err)
+	}
+	var source string
+	if err := s.db.QueryRow(`SELECT file FROM pragma_database_list WHERE name='main'`).Scan(&source); err != nil {
+		t.Fatal(err)
+	}
+	// Take actor and item IDs from each player's latest report.
+	for _, turn := range []string{"travel", "hunt", "result"} {
+		moves := map[string]string{}
+		for _, p := range []struct{ position, login, gear, other string }{
+			{"11", "pilot,31,Orchid", "knife", "cloak"}, {"12", "second,32,Quartz", "cloak", "knife"},
+		} {
+			data, err := os.ReadFile(filepath.Join(reports, "position-"+p.position+".txt"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			text := string(data)
+			for _, secret := range []string{p.other, "Orchid", "Quartz", "pilot", "second,32"} {
+				if strings.Contains(text, secret) {
+					t.Fatalf("unexpected %s: %s", secret, text)
+				}
+			}
+			member := regexp.MustCompile(`(g#\d+) member (c#\d+)`).FindStringSubmatch(text)
+			if member == nil || !strings.Contains(text, "leader: "+member[2]) {
+				t.Fatal(text)
+			}
+			group, leader := member[1], member[2]
+			order := "forage(" + group + ",1)"
+			if turn == "travel" {
+				item := regexp.MustCompile(leader + ` item (#\d+) ` + p.gear).FindStringSubmatch(text)
+				if item == nil || !strings.Contains(text, "map 1 (3,8)") {
+					t.Fatal(text)
+				}
+				slots := ""
+				if p.gear == "cloak" {
+					slots = "0,0,0,0,0,"
+				}
+				order = fmt.Sprintf("equip(%s,0,%s%q)\nmove(%s,\"3\")", leader, slots, item[1], group)
+			} else if !strings.Contains(text, "map 1 (4,8)") || !strings.Contains(text, "(current);") || !strings.Contains(text, p.gear+" × 1") || !strings.Contains(text, "Hunting") {
+				t.Fatal(text)
+			}
+			if turn == "result" && !strings.Contains(text, group+" item #2 food (provisions): ") {
+				t.Fatal(text)
+			}
+			moves[p.position+".txt"] = "begin_Mys(7," + p.position + "," + p.login + ")\n" + order + "\nend_Mys()"
+		}
+		if turn == "result" {
+			break
+		}
+		out := filepath.Join(base, turn)
+		if err := RunOffline(t.Context(), source, writeMoves(t, moves), out, 7, 1); err != nil {
+			t.Fatal(err)
+		}
+		source = filepath.Join(out, "world.db")
+		reports = filepath.Join(out, "cycle-1/reports")
+	}
+	db := reopenCycle(t, source)
+	checkValue(t, db, `SELECT count(*) FROM trel_group_x_item WHERE fi_item=2 AND dl_amount>0`, "2")
+	checkValue(t, db, `PRAGMA integrity_check`, "ok")
+	checkValue(t, db, `SELECT count(*) FROM pragma_foreign_key_check`, "0")
 }
 
 func TestOfflineRetry(t *testing.T) {

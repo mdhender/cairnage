@@ -18,6 +18,56 @@ INSERT INTO trel_Mystic_Realms_position_x_file_format VALUES(11,1,0,1),(12,1,0,1
 UPDATE tkey_Mystic_Realms_position SET db_active=1,db_next_report_on_hold=0,fi_send_report_mode=3;
 UPDATE tkey_Mystic_Realms_game SET dl_report_cycle=3;`
 
+func TestPartyVisibility(t *testing.T) {
+	s := restSimulation(t, reportFixture+equipFixture+`
+ UPDATE tkey_Mystic_Realms_position SET db_show_character_data=id_position=11,
+ db_show_group_data=id_position=12,db_alternative_language=id_position=12;
+ UPDATE tkey_group SET cf_ordering_game_position=iif(id_group=31,11,12);
+ UPDATE tkey_character SET cf_ordering_game_position=iif(id_character=21,11,12);
+ UPDATE tkey_character SET db_separated_soul=1,fi_soul_in_group=32,dd_current_health=.75 WHERE id_character=21;
+ UPDATE tkey_character SET fi_soul_in_group=31,db_separated_soul=1 WHERE id_character=23;
+ INSERT INTO tkey_item(id_item,ds_item_name,dn_weight,db_money,dn_money_value) VALUES(1,'coin',1,1,5);
+ INSERT INTO trel_character_x_item VALUES(21,1,12,.3456,.867),(22,901,2,0,1);
+ INSERT INTO trel_group_x_item VALUES(31,901,1,0,1),(32,8,4,.125,.931),(32,7,1000,0,1);
+ INSERT INTO tfix_skill(id_skill,ds_skill_name) VALUES(13,'Foraging'),(14,'Forgotten');
+ INSERT INTO trel_character_x_skill(fi_character,fi_skill,dn_effective_skill_level,db_momentarily_forgotten)
+ VALUES(21,13,2.347,0),(21,14,4,1);
+ UPDATE tdta_equipment SET fi_mount=901 WHERE id_equipment=1;
+ INSERT INTO trel_equipment_x_item_worn VALUES(2,8,3,2);`)
+	dir := filepath.Join(t.TempDir(), "reports")
+	if n, err := s.generateReports(t.Context(), dir); err != nil || n != 2 {
+		t.Fatal(n, err)
+	}
+	for _, tc := range []struct {
+		id           string
+		want, reject []string
+	}{
+		{"11", []string{
+			"soul: group #32", "coin (money: 5 each): 12.3; condition 87%", "Foraging: 2.3",
+			"travel (0): set #1; mount: #901 horse", "combat (1): set #2 (current); clinch: #7 knife", "worn zone #3: #8 cloak × 2",
+		}, []string{"Forgotten", "member c#", "g#31 item", "c#22 item", "Wachen"}},
+		{"12", []string{
+			"leader: c#22", "g#32 member c#21 D'Arcy; health 75%", "g#32 member c#23", "g#32 so#51: 5 Wachen",
+			"g#32 item #8 Mantel: 4.12; condition 93%", "g#32 item #7 Messer: 0;", // 1,000 rounds to zero (#104).
+		}, []string{"Character #", "coin", "Pferd", "Foraging", "set #", "g#31 item"}},
+	} {
+		data, err := os.ReadFile(filepath.Join(dir, "position-"+tc.id+".txt"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range tc.want {
+			if !strings.Contains(string(data), want) {
+				t.Errorf("missing %q: %s", want, data)
+			}
+		}
+		for _, reject := range tc.reject {
+			if strings.Contains(string(data), reject) {
+				t.Errorf("unexpected %q: %s", reject, data)
+			}
+		}
+	}
+}
+
 func TestGenerateReportsPrivate(t *testing.T) {
 	s := restSimulation(t, reportFixture+`
 	UPDATE tkey_character SET cf_ordering_game_position=CASE WHEN id_character=21 THEN 11 ELSE 12 END;
@@ -44,7 +94,7 @@ func TestGenerateReportsPrivate(t *testing.T) {
 		id           int
 		want, reject []string
 	}{
-		{11, []string{"Welcome", "Compiled", "begin_Mys(****)", "Rested", "rest(21)", "Low food", "D'Arcy", "Watch", "(3,8)"}, []string{"Mangel", "North", "Orchid", "pilot"}},
+		{11, []string{"Welcome", "Compiled", "begin_Mys(****)", "Rested", "rest(21)", "Low food", "Character #21 D'Arcy", "Watch", "(3,8)"}, []string{"Mangel", "North", "Orchid", "pilot"}},
 		{12, []string{"Mangel", "North"}, []string{"Compiled", "Rested", "rest(21)", "Low food", "Watch", "D'Arcy", "Hidden", "Hunger"}},
 	} {
 		path := filepath.Join(dir, fmt.Sprintf("position-%d.txt", tc.id))

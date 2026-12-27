@@ -1,6 +1,6 @@
 # Offline orders
 
-The February 2008 `tfix_order` catalog has 97 entries. Cairnage 0.18.0-alpha runs 18 actions, recognizes six control entries and strips comments. The other 72 entries are unavailable. This is a limited offline rehearsal, not a general-purpose turn processor.
+The February 2008 `tfix_order` catalog has 97 entries. Cairnage 0.19.0-alpha runs 18 actions, recognizes six control entries and strips comments. The other 72 entries are unavailable. This is a limited offline rehearsal, not a general-purpose turn processor.
 
 ## Move files
 
@@ -32,6 +32,14 @@ The examples below use synthetic character IDs. Use the IDs in your own position
 
 `BMYS` and `EMYS` delimit the move. `SD` changes the default day with `set_date(1)`. `IF`, `ORSU` and `THEN` support a condition such as `if order_successful("walk") then rest("c#24")` referring to a line labeled `walk: move("c#24", "3")`. The first quoted non-date argument starts the runtime arguments. Before it, actions take optional date offset and retry count; REST and ODDJ also take a repeat count. Each action costs one line per scheduled execution in the recovered catalog. Game 10 charges 0.1 lines per syntax error.
 
+## Write the next move from your report
+
+Find the group's location and leader in **Your world**. Follow any parent group to the outer group. In **Party details**, `g#31 member c#21` places character 21 in group 31. A roster entry alone gives no authority to order that character. Group and character display settings are independent. Roster health and the unwounded share of a soldier unit are estimates in quarters.
+
+Check `c#21 item` for personal gear and `g#31 item` for shared stores. Money lines give the value per coin and the quantity held. Look for `provisions` before deciding whether to hunt. The original rounds quantities to three significant digits and can report stacks of 1,000 or more as zero ([#104](https://github.com/mdhender/cairnage/issues/104)). Skill lines show rounded effective levels and omit forgotten skills.
+
+For example, if `c#21 item #8 cloak` appears and the travel set exists, use `equip("c#21", 0, 0, 0, 0, 0, 0, "#8")` to replace that set with just the cloak. Use `0` for travel or `1` for combat, regardless of the set ID. The `(current)` marker identifies the active set. A set lists selected gear, so check that the character actually carries it. Follow with `move("g#31", "3")`. After arrival outdoors, use `forage("g#31", 1)` in the next move and check group stores again.
+
 ## Traveling as a party
 
 Use `move("g#31", "33")` to travel two areas east or `move_to("g#31", "18/17")` to head for coordinates. Give the order to the outer group, not to each member. The group must stand directly in an area. Characters, soldier units and direct subgroups travel with it. A solo character must also stand directly in an area.
@@ -47,6 +55,8 @@ Routes can follow river and coastal edges. A slow crossing can stop the party at
 An unfinished journey continues automatically. Check the group's location in **Your world** on later days because the original leaves continuation messages in the first day's report ([#118](https://github.com/mdhender/cairnage/issues/118)).
 
 ## Rehearsal and restart
+
+`go test . -run '^TestOfflinePartyReports$' -count=1` starts two parties outdoors with equipment sets and gear. Both players use their private reports to equip and travel, then submit fresh foraging orders after restart. The test checks the resulting food stores, privacy and database integrity.
 
 `go test . -run '^TestOfflineTwoPositions$' -count=1` creates a disposable world with daily turns. One player works while another walks east. The test reopens the world for new orders, checks an attempt to command the other player's character, and verifies private reports and database integrity.
 

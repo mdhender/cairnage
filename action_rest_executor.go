@@ -17,13 +17,11 @@ const (
 	restSoldier   = 25
 )
 
-var actionRoutines = map[string]string{"REST": "myr_REST", "MOV": "myr_MOVe", "ODDJ": "myr_ODD_Jobs"}
-
 // Convert the compiler's SQL-style literals back to parseCall's quoting.
 func (o executionOrder) arguments() []argument {
 	line := strings.NewReplacer(`"`, `""`, `'`, `"`).Replace(o.line)
 	name, args, ok := parseCall(line)
-	if !ok || !strings.EqualFold(name, actionRoutines[o.code]) || o.runtime < 0 || o.runtime >= len(args) {
+	if !ok || !strings.EqualFold(name, playerActions[o.code].routine) || o.runtime < 0 || o.runtime >= len(args) {
 		return nil
 	}
 	return args[o.runtime:]
@@ -89,7 +87,7 @@ func (s *simulation) lookupActor(ctx context.Context, o executionOrder, args []a
 	id, numeric := (argument{text: name}).integer()
 	bestDistance := 5
 	for _, k := range []int{restCharacter, restGroup, restSoldier} {
-		if kind != 0 && k != kind || o.code != "REST" && k != restCharacter {
+		if kind != 0 && k != kind || !playerActions[o.code].accepts(k) {
 			continue
 		}
 		var matches []executor

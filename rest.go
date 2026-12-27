@@ -5,6 +5,7 @@ package cairnage
 
 import (
 	"context"
+	"encoding/json"
 	"math"
 	"regexp"
 	"strconv"
@@ -104,9 +105,10 @@ func (s *simulation) compileLine(ctx context.Context, m *playerMove, c catalog, 
 		return o, true, nil
 	}
 	var d orderDefinition
-	for code, routine := range actionRoutines {
-		if c.matches(code, name) && strings.EqualFold(c[code].routine, routine) {
-			d = c[code]
+	var action playerAction
+	for code, a := range playerActions {
+		if c.matches(code, name) && strings.EqualFold(c[code].routine, a.routine) {
+			d, action = c[code], a
 			break
 		}
 	}
@@ -156,7 +158,7 @@ func (s *simulation) compileLine(ctx context.Context, m *playerMove, c catalog, 
 		}
 		o.runtime++
 	}
-	if o.date > math.MaxInt32 || o.runtime >= len(args) || len(args) > o.runtime+2 {
+	if o.date > math.MaxInt32 || o.runtime >= len(args) {
 		return o, false, nil
 	}
 	actor := args[o.runtime]
@@ -170,8 +172,9 @@ func (s *simulation) compileLine(ctx context.Context, m *playerMove, c catalog, 
 		object = strings.TrimSpace(value)
 		if prefix != "" {
 			var valid bool
+			kinds, _ := json.Marshal(action.kinds)
 			err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM tfix_game_object WHERE id_game_object BETWEEN 1 AND 39
-				AND (ds_input_letters=?1 OR (?2 AND ds_input_letters_german=?1)) AND (?3='REST' OR id_game_object=6))`, prefix, m.german, d.code).Scan(&valid)
+				AND (ds_input_letters=?1 OR (?2 AND ds_input_letters_german=?1)) AND (?3='REST' OR id_game_object IN (SELECT value FROM json_each(?4))))`, prefix, m.german, d.code, string(kinds)).Scan(&valid)
 			if err != nil || !valid {
 				return o, false, err
 			}
@@ -183,21 +186,8 @@ func (s *simulation) compileLine(ctx context.Context, m *playerMove, c catalog, 
 	if n, err := strconv.ParseFloat(object, 64); err == nil && n <= 0 {
 		return o, false, nil
 	}
-	if d.code == "MOV" {
-		// Movement_Main consumes one compass digit per step. Route strings
-		// and travel options need the persistent journey machinery (#78).
-		if len(args) != o.runtime+2 || len(args[o.runtime+1].text) != 1 || !strings.Contains("12345678", args[o.runtime+1].text) {
-			return o, false, nil
-		}
-	} else if len(args) == o.runtime+1 {
-		if !d.optionalDays {
-			return o, false, nil
-		}
-	} else {
-		prefix := durationPrefix.FindString(strings.TrimSpace(args[o.runtime+1].text))
-		if days, err := strconv.ParseFloat(prefix, 64); prefix != "" && (err != nil || days < 0) {
-			return o, false, nil
-		}
+	if !action.params(args[o.runtime+1:]) {
+		return o, false, nil
 	}
 	o.cost += d.cost * float64(o.repeats+1)
 	literals := make([]string, len(args))

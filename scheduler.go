@@ -207,7 +207,7 @@ func (s *simulation) parallelOrders(ctx context.Context, orders []executionOrder
 	var processes []*process
 	areas := make(map[[3]int]*process)
 	for _, o := range orders {
-		if actionRoutines[o.code] == "" {
+		if playerActions[o.code].routine == "" {
 			ok, err := s.orderCondition(ctx, o.condition)
 			if err != nil {
 				return err
@@ -285,7 +285,7 @@ const singleOrderProc = "morg_player_order_execution: Execute_Single_Order"
 func (s *simulation) runOrder(ctx context.Context, o executionOrder) error {
 	s.record(ctx, false, singleOrderProc, fmt.Sprintf("Now executing order #%d %s", o.id, o.line))
 	var r orderResult
-	if actionRoutines[o.code] != "" {
+	if playerActions[o.code].routine != "" {
 		var err error
 		r, err = s.executeAction(ctx, o)
 		if err != nil {

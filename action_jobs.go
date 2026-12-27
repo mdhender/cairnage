@@ -10,6 +10,10 @@ import (
 	"slices"
 )
 
+func init() {
+	playerActions["ODDJ"] = playerAction{routine: "myr_ODD_Jobs", kinds: []int{restCharacter}, params: optionalDays, maxParams: 1, run: soloAction((*simulation).oddJobs)}
+}
+
 // myr_ODD_Jobs (morg_player_order_code:4879–4899). The requested days
 // are a threshold, not a cap. Preparation_Days_Over accumulates all the
 // available time, but only today's contribution can still be charged.

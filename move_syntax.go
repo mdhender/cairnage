@@ -85,7 +85,7 @@ func parseCall(line string) (string, []argument, bool) {
 		if body == "" {
 			return name, args, true
 		}
-		if body[0] != ',' || len(args) >= 6 {
+		if body[0] != ',' {
 			return "", nil, false
 		}
 		body = body[1:]

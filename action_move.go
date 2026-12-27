@@ -9,7 +9,30 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strings"
 )
+
+func init() {
+	playerActions["MOV"] = playerAction{routine: "myr_MOVe", kinds: []int{restCharacter}, maxParams: 1,
+		// Movement_Main consumes one compass digit per step.
+		params: func(args []argument) bool {
+			return len(args) == 1 && len(args[0].text) == 1 && strings.Contains("12345678", args[0].text)
+		},
+		run: soloAction((*simulation).moveCharacter)}
+}
+
+type soloRunner func(s *simulation, ctx context.Context, o executionOrder, r orderResult, p restMember, args []argument) (orderResult, error)
+
+// soloAction adapts an action that supports only one character.
+func soloAction(run soloRunner) func(*simulation, context.Context, executionOrder, orderResult, []restMember, []argument) (orderResult, error) {
+	return func(s *simulation, ctx context.Context, o executionOrder, r orderResult, people []restMember, args []argument) (orderResult, error) {
+		if len(people) != 1 || r.actor.kind != restCharacter {
+			err := s.actionFeedback(ctx, o, &r, "A single character is required.", "Ein einzelner Charakter ist erforderlich.")
+			return r, err
+		}
+		return run(s, ctx, o, r, people[0], args)
+	}
+}
 
 type walkingArea struct {
 	x, y, terrain, region        int

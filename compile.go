@@ -76,10 +76,18 @@ func (s *simulation) runStages(ctx context.Context, inbox, checkpoint string, st
 type orderDefinition struct {
 	code, germanCode, name, germanName, routine string
 	cost                                        float64
-	date, retry, repeat, executor, optionalDays bool
+	date, retry, repeat, executor               bool
 }
 
 type catalog map[string]orderDefinition
+
+func supportedCodes() string {
+	codes := make([]string, 0, len(playerActions))
+	for code := range playerActions {
+		codes = append(codes, strconv.Quote(code))
+	}
+	return "[" + strings.Join(codes, ",") + "]"
+}
 
 func (c catalog) matches(code, name string) bool {
 	d, ok := c[code]
@@ -92,16 +100,15 @@ func (s *simulation) compileMoves(ctx context.Context, inbox, backup string) err
 		return err
 	}
 	rows, err := s.db.QueryContext(ctx, `SELECT id_order_code,coalesce(id_order_code_german,''),ds_order_name,ds_order_name_german,
-		coalesce(ds_basic_routine,''),dd_line_cost,db_date_parameter,db_retry_parameter,db_repeat_parameter,db_executor_parameter,
-		EXISTS(SELECT 1 FROM trel_order_x_order_parameter WHERE fi_order_code=id_order_code AND fi_order_additional_parameter='days' AND db_optional=1)
-		FROM tfix_order WHERE id_order_code IN ('BMYS','EMYS','REST','MOV','ODDJ','IF','THEN','ORSU','SD')`)
+		coalesce(ds_basic_routine,''),dd_line_cost,db_date_parameter,db_retry_parameter,db_repeat_parameter,db_executor_parameter
+		FROM tfix_order WHERE id_order_code IN ('BMYS','EMYS','IF','THEN','ORSU','SD') OR id_order_code IN (SELECT value FROM json_each(?))`, supportedCodes())
 	if err != nil {
 		return err
 	}
 	c := catalog{}
 	for rows.Next() {
 		var d orderDefinition
-		if err := rows.Scan(&d.code, &d.germanCode, &d.name, &d.germanName, &d.routine, &d.cost, &d.date, &d.retry, &d.repeat, &d.executor, &d.optionalDays); err != nil {
+		if err := rows.Scan(&d.code, &d.germanCode, &d.name, &d.germanName, &d.routine, &d.cost, &d.date, &d.retry, &d.repeat, &d.executor); err != nil {
 			rows.Close()
 			return err
 		}

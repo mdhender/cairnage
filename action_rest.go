@@ -76,10 +76,29 @@ func actionDays(args []argument) float64 {
 	return days
 }
 
+func init() {
+	playerActions["REST"] = playerAction{routine: "myr_REST", kinds: []int{restCharacter, restGroup, restSoldier}, params: optionalDays, maxParams: 1}
+}
+
+// Check_Parameters_Correctness for an optional, nonnegative days value.
+func optionalDays(args []argument) bool {
+	if len(args) > 1 {
+		return false
+	}
+	if len(args) == 1 {
+		prefix := durationPrefix.FindString(strings.TrimSpace(args[0].text))
+		if days, err := strconv.ParseFloat(prefix, 64); prefix != "" && (err != nil || days < 0) {
+			return false
+		}
+	}
+	return true
+}
+
 // The action wrappers check ownership, availability and time before dispatch.
 func (s *simulation) executeAction(ctx context.Context, o executionOrder) (orderResult, error) {
 	args := o.arguments()
-	if len(args) == 0 || len(args) > 2 || o.code == "MOV" && len(args) != 2 {
+	action := playerActions[o.code]
+	if len(args) == 0 || action.maxParams >= 0 && len(args) > 1+action.maxParams {
 		r := orderResult{report: o.report}
 		err := s.actionFeedback(ctx, o, &r, "Unsupported order arguments.", "Nicht unterstützte Befehlsparameter.")
 		return r, err
@@ -167,14 +186,7 @@ func (s *simulation) executeAction(ctx context.Context, o executionOrder) (order
 		return r, nil
 	}
 	if o.code != "REST" {
-		if len(people) != 1 || a.kind != restCharacter {
-			err = s.actionFeedback(ctx, o, &r, "A single character is required.", "Ein einzelner Charakter ist erforderlich.")
-			return r, err
-		}
-		if o.code == "MOV" {
-			return s.moveCharacter(ctx, o, r, people[0], args)
-		}
-		return s.oddJobs(ctx, o, r, people[0], args)
+		return action.run(s, ctx, o, r, people, args)
 	}
 	// myr_REST (morg_player_order_code:4445) and Rest (msim_character_actions_healing:83).
 	days := actionDays(args)

@@ -94,7 +94,7 @@ func (s *simulation) compileMoves(ctx context.Context, inbox, backup string) err
 	rows, err := s.db.QueryContext(ctx, `SELECT id_order_code,coalesce(id_order_code_german,''),ds_order_name,ds_order_name_german,
 		coalesce(ds_basic_routine,''),dd_line_cost,db_date_parameter,db_retry_parameter,db_repeat_parameter,db_executor_parameter,
 		EXISTS(SELECT 1 FROM trel_order_x_order_parameter WHERE fi_order_code=id_order_code AND fi_order_additional_parameter='days' AND db_optional=1)
-		FROM tfix_order WHERE id_order_code IN ('BMYS','EMYS','REST','IF','THEN','ORSU','SD')`)
+		FROM tfix_order WHERE id_order_code IN ('BMYS','EMYS','REST','MOV','ODDJ','IF','THEN','ORSU','SD')`)
 	if err != nil {
 		return err
 	}
@@ -209,8 +209,13 @@ func (s *simulation) compileOrders(ctx context.Context, m playerMove, c catalog)
 	bad := 0
 	syntaxError := func(n int, pass string) {
 		bad++
-		fmt.Fprintf(&en, "%d %s syntax error\n", n, pass)
-		fmt.Fprintf(&de, "%d %s Syntaxfehler\n", n, pass)
+		if pass == "" {
+			fmt.Fprintf(&en, "%d unsupported order or syntax error\n", n)
+			fmt.Fprintf(&de, "%d nicht unterstützter Befehl oder Syntaxfehler\n", n)
+		} else {
+			fmt.Fprintf(&en, "%d %s syntax error\n", n, pass)
+			fmt.Fprintf(&de, "%d %s Syntaxfehler\n", n, pass)
+		}
 		s.record(ctx, true, "morg_player_order_compilation: Compile_Line", fmt.Sprintf("Position %d line %d: syntax error %s", m.position, n, pass))
 	}
 	continued := ""

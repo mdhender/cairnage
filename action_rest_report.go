@@ -134,6 +134,15 @@ func (s *simulation) restReport(ctx context.Context, o executionOrder, r *orderR
 		}
 		return strings.NewReplacer("<#1>", date, "<#2>", name).Replace(t)
 	}
-	_, err = s.db.ExecContext(ctx, `UPDATE tdta_report SET dm_text=coalesce(dm_text||char(10),'')||?,dm_text_german=coalesce(dm_text_german||char(10),'')||? WHERE id_report=?`, fill(text, date, en), fill(german, datum, de), r.report)
+	return s.actionFeedback(ctx, o, r, fill(text, date, en), fill(german, datum, de))
+}
+
+func (s *simulation) actionFeedback(ctx context.Context, o executionOrder, r *orderResult, en, de string) error {
+	if r.report == 0 {
+		if err := s.restLink(ctx, o, r, true); err != nil {
+			return err
+		}
+	}
+	_, err := s.db.ExecContext(ctx, `UPDATE tdta_report SET dm_text=coalesce(dm_text||char(10),'')||?,dm_text_german=coalesce(dm_text_german||char(10),'')||? WHERE id_report=?`, en, de, r.report)
 	return err
 }

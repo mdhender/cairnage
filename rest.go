@@ -29,7 +29,7 @@ func takeTag(line string) (string, string) {
 	return strings.ToLower(label), strings.TrimSpace(rest)
 }
 
-// Compile the REST slice of Compile_Line, with Set_Date and Order_Successful
+// Compile_Line, with Set_Date and Order_Successful
 // from morg_player_expression_code:40,185. No runtime object lookup yet.
 func (s *simulation) compileLine(ctx context.Context, m *playerMove, c catalog, line string, tags map[string]int64) (compiledLine, bool, error) {
 	var o compiledLine
@@ -103,8 +103,14 @@ func (s *simulation) compileLine(ctx context.Context, m *playerMove, c catalog, 
 		o.cost = c["SD"].cost
 		return o, true, nil
 	}
-	d := c["REST"]
-	if !c.matches("REST", name) || !d.executor || !strings.EqualFold(d.routine, "myr_REST") {
+	var d orderDefinition
+	for code, routine := range actionRoutines {
+		if c.matches(code, name) && strings.EqualFold(c[code].routine, routine) {
+			d = c[code]
+			break
+		}
+	}
+	if !d.executor {
 		return o, false, nil
 	}
 	o.code = d.code
@@ -165,7 +171,7 @@ func (s *simulation) compileLine(ctx context.Context, m *playerMove, c catalog, 
 		if prefix != "" {
 			var valid bool
 			err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM tfix_game_object WHERE id_game_object BETWEEN 1 AND 39
-				AND (ds_input_letters=?1 OR (?2 AND ds_input_letters_german=?1)))`, prefix, m.german).Scan(&valid)
+				AND (ds_input_letters=?1 OR (?2 AND ds_input_letters_german=?1)) AND (?3='REST' OR id_game_object=6))`, prefix, m.german, d.code).Scan(&valid)
 			if err != nil || !valid {
 				return o, false, err
 			}
@@ -177,10 +183,17 @@ func (s *simulation) compileLine(ctx context.Context, m *playerMove, c catalog, 
 	if n, err := strconv.ParseFloat(object, 64); err == nil && n <= 0 {
 		return o, false, nil
 	}
-	if len(args) == o.runtime+1 && !d.optionalDays {
-		return o, false, nil
-	}
-	if len(args) > o.runtime+1 {
+	if d.code == "MOV" {
+		// Movement_Main consumes one compass digit per step. Route strings
+		// and travel options need the persistent journey machinery (#78).
+		if len(args) != o.runtime+2 || len(args[o.runtime+1].text) != 1 || !strings.Contains("12345678", args[o.runtime+1].text) {
+			return o, false, nil
+		}
+	} else if len(args) == o.runtime+1 {
+		if !d.optionalDays {
+			return o, false, nil
+		}
+	} else {
 		prefix := durationPrefix.FindString(strings.TrimSpace(args[o.runtime+1].text))
 		if days, err := strconv.ParseFloat(prefix, 64); prefix != "" && (err != nil || days < 0) {
 			return o, false, nil

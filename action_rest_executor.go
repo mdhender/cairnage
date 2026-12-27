@@ -8,7 +8,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"strconv"
 	"strings"
 )
 
@@ -18,19 +17,16 @@ const (
 	restSoldier   = 25
 )
 
+var actionRoutines = map[string]string{"REST": "myr_REST", "MOV": "myr_MOVe", "ODDJ": "myr_ODD_Jobs"}
+
 // Convert the compiler's SQL-style literals back to parseCall's quoting.
-func restArgs(o executionOrder) (string, float64) {
+func (o executionOrder) arguments() []argument {
 	line := strings.NewReplacer(`"`, `""`, `'`, `"`).Replace(o.line)
 	name, args, ok := parseCall(line)
-	if !ok || !strings.EqualFold(name, "myr_REST") || o.runtime < 0 || o.runtime >= len(args) {
-		return "", 0
+	if !ok || !strings.EqualFold(name, actionRoutines[o.code]) || o.runtime < 0 || o.runtime >= len(args) {
+		return nil
 	}
-	args = args[o.runtime:]
-	days := 1.0
-	if len(args) > 1 && (args[1].quoted || args[1].text != "") {
-		days, _ = strconv.ParseFloat(durationPrefix.FindString(strings.TrimSpace(args[1].text)), 64)
-	}
-	return strings.TrimSpace(args[0].text), days
+	return args[o.runtime:]
 }
 
 // Get_Executing_GOB uses an already assigned executor for routing only.
@@ -39,8 +35,7 @@ func (s *simulation) resolveExecutor(ctx context.Context, o executionOrder) (exe
 	err := s.db.QueryRowContext(ctx, `SELECT fi_executing_game_object_type,dl_executing_game_object_id FROM tdta_order_to_be_executed
  WHERE id_order_to_be_executed=? AND fi_executing_game_object_type>0 AND dl_executing_game_object_id>0`, o.id).Scan(&a.kind, &a.id)
 	if errors.Is(err, sql.ErrNoRows) {
-		name, _ := restArgs(o)
-		a, err = s.restLookup(ctx, o.position, name)
+		a, err = s.lookupActor(ctx, o, o.arguments())
 	}
 	if err != nil {
 		return executor{}, err
@@ -63,8 +58,12 @@ func (s *simulation) restOwner(ctx context.Context, a executor) (int, error) {
 
 // Search_GOB_By_Name, morg_player_order_execution:1422. Numeric references
 // participate even if missing. Equal distances prefer ownership then lower ID.
-func (s *simulation) restLookup(ctx context.Context, position int, name string) (executor, error) {
+func (s *simulation) lookupActor(ctx context.Context, o executionOrder, args []argument) (executor, error) {
 	var best executor
+	if len(args) == 0 {
+		return best, nil
+	}
+	position, name := o.position, strings.TrimSpace(args[0].text)
 	var german bool
 	if err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM tkey_Mystic_Realms_position WHERE id_position=? AND db_alternative_language)`, position).Scan(&german); err != nil {
 		return best, err
@@ -90,7 +89,7 @@ func (s *simulation) restLookup(ctx context.Context, position int, name string) 
 	id, numeric := (argument{text: name}).integer()
 	bestDistance := 5
 	for _, k := range []int{restCharacter, restGroup, restSoldier} {
-		if kind != 0 && k != kind {
+		if kind != 0 && k != kind || o.code != "REST" && k != restCharacter {
 			continue
 		}
 		var matches []executor

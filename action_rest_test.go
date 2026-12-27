@@ -35,19 +35,19 @@ func restSimulation(t *testing.T, extra string) *simulation {
 
 func TestActionRest(t *testing.T) {
 	s := restSimulation(t, "")
-	o := executionOrder{position: 11, runtime: 3, line: `myr_REST(Null,0,0,'D''Arcy',0.75)`, preparation: .25}
+	o := executionOrder{code: "REST", position: 11, runtime: 3, line: `myr_REST(Null,0,0,'D''Arcy',0.75)`, preparation: .25}
 	a, err := s.resolveExecutor(t.Context(), o)
 	if err != nil || a != (executor{kind: 6, id: 21, x: 3, y: 8, worldMap: 1}) {
 		t.Fatalf("routing: %+v %v", a, err)
 	}
-	r, err := s.executeRest(t.Context(), o)
+	r, err := s.executeAction(t.Context(), o)
 	if err != nil || r.actor != a || r.status != 7 || r.preparation != 1 || r.report == 0 || !r.executed {
 		t.Fatalf("result: %+v %v", r, err)
 	}
 	checkValue(t, s.db, `SELECT printf('%.6f/%g',dd_current_freshness,dn_time_left) FROM tkey_character WHERE id_character=21`, "0.999250/0.125")
 	checkValue(t, s.db, `SELECT dm_text FROM tdta_report JOIN trel_report_x_character ON fi_report=id_report WHERE fi_character=21 AND fi_report_type=4 AND fi_player_position=11 AND dl_module_day=13`, "D'Arcy was resting")
-	o = executionOrder{position: 11, line: `myr_REST('c#21')`, report: r.report}
-	if r, err = s.executeRest(t.Context(), o); err != nil || r.report != o.report || r.preparation != 1 {
+	o = executionOrder{code: "REST", position: 11, line: `myr_REST('c#21')`, report: r.report}
+	if r, err = s.executeAction(t.Context(), o); err != nil || r.report != o.report || r.preparation != 1 {
 		t.Fatalf("repeat: %+v %v", r, err)
 	}
 	checkValue(t, s.db, `SELECT sum(dl_times_used) FROM tkey_text WHERE id_text BETWEEN 9213 AND 9215`, "2")
@@ -68,14 +68,14 @@ func TestActionRestScheduled(t *testing.T) {
 
 func TestActionRestGroup(t *testing.T) {
 	s := restSimulation(t, `UPDATE tkey_character SET db_hospitalized=id_character=22,db_enslaved=id_character=23,dd_current_health=0;`)
-	r, err := s.executeRest(t.Context(), executionOrder{position: 11, line: `myr_REST('g#Watch',.5)`})
+	r, err := s.executeAction(t.Context(), executionOrder{code: "REST", position: 11, line: `myr_REST('g#Watch',.5)`})
 	if err != nil || r.status != 7 || r.actor.kind != 12 {
 		t.Fatalf("group: %+v %v", r, err)
 	}
 	checkValue(t, s.db, `SELECT group_concat(printf('%.4f',dd_current_freshness) ORDER BY id_character) FROM tkey_character`, "0.9763,0.0000,0.1000")
 	checkValue(t, s.db, `SELECT printf('%.5f',dn_freshness) FROM tkey_soldier_unit`, "0.99900")
 	checkValue(t, s.db, `SELECT dm_text_german FROM tdta_report JOIN trel_report_x_group ON fi_report=id_report WHERE fi_group=31 AND fi_report_type=7`, "6 D'Arcy, 5 Wachen")
-	r, err = s.executeRest(t.Context(), executionOrder{position: 11, line: `myr_REST('so#51',.5)`})
+	r, err = s.executeAction(t.Context(), executionOrder{code: "REST", position: 11, line: `myr_REST('so#51',.5)`})
 	if err != nil || r.status != 7 || r.actor.kind != 25 || r.actor.x != 3 {
 		t.Fatalf("soldier: %+v %v", r, err)
 	}
@@ -96,7 +96,7 @@ func TestActionRestErrors(t *testing.T) {
 		{11, `myr_REST('c#21',0)`, "Error\nTime"},
 		{12, `myr_REST('so#51')`, "Not yours: 5 Guards"},
 	} {
-		r, err := s.executeRest(t.Context(), executionOrder{position: tc.position, line: tc.line})
+		r, err := s.executeAction(t.Context(), executionOrder{code: "REST", position: tc.position, line: tc.line})
 		if err != nil || r.status != 2 || !r.executed {
 			t.Fatalf("%s: %+v %v", tc.line, r, err)
 		}
@@ -119,7 +119,7 @@ func TestActionRestAvailability(t *testing.T) {
  INSERT INTO tdta_train(fi_character,fi_order_to_be_executed) VALUES(21,1),(22,2);
  INSERT INTO tdta_dungeon_adventure(fi_group,dl_module_date_begin) VALUES(31,1);`)
 	for _, tc := range []struct{ line, want string }{{`myr_REST('c#21')`, "Training"}, {`myr_REST('c#22')`, "Dungeon"}, {`myr_REST('so#51')`, "Dungeon"}} {
-		r, err := s.executeRest(t.Context(), executionOrder{position: 11, line: tc.line})
+		r, err := s.executeAction(t.Context(), executionOrder{code: "REST", position: 11, line: tc.line})
 		if err != nil || r.status != 2 || r.userError != 0 || r.report == 0 || r.preparation != 0 {
 			t.Fatalf("%s: %+v %v", tc.line, r, err)
 		}
@@ -142,7 +142,7 @@ func TestActionRestStops(t *testing.T) {
 					t.Errorf("got %v, want Stop: %s", got, tc.want)
 				}
 			}()
-			_, err := s.executeRest(t.Context(), executionOrder{position: 11, line: `myr_REST('c#21')`})
+			_, err := s.executeAction(t.Context(), executionOrder{code: "REST", position: 11, line: `myr_REST('c#21')`})
 			if err != nil {
 				t.Fatal(err)
 			}

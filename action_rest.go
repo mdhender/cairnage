@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"strconv"
 	"strings"
 )
 
@@ -66,10 +67,25 @@ func (s *simulation) restSpirit(ctx context.Context, a executor, outer int) (boo
 	return spirit, err
 }
 
-// myr_REST (morg_player_order_code:4445) and Rest (msim_character_actions_healing:83).
-func (s *simulation) executeRest(ctx context.Context, o executionOrder) (orderResult, error) {
-	name, days := restArgs(o)
-	a, err := s.restLookup(ctx, o.position, name)
+// Get_Optional_Parameters defaults a missing or Null duration to one day.
+func actionDays(args []argument) float64 {
+	if len(args) < 2 || !args[1].quoted && args[1].text == "" {
+		return 1
+	}
+	days, _ := strconv.ParseFloat(durationPrefix.FindString(strings.TrimSpace(args[1].text)), 64)
+	return days
+}
+
+// The action wrappers check ownership, availability and time before dispatch.
+func (s *simulation) executeAction(ctx context.Context, o executionOrder) (orderResult, error) {
+	args := o.arguments()
+	if len(args) == 0 || len(args) > 2 || o.code == "MOV" && len(args) != 2 {
+		r := orderResult{report: o.report}
+		err := s.actionFeedback(ctx, o, &r, "Unsupported order arguments.", "Nicht unterstützte Befehlsparameter.")
+		return r, err
+	}
+	name := strings.TrimSpace(args[0].text)
+	a, err := s.lookupActor(ctx, o, args)
 	r := orderResult{actor: a, status: 2, report: o.report, preparation: o.preparation, executed: true}
 	if err != nil {
 		return r, err
@@ -150,6 +166,18 @@ func (s *simulation) executeRest(ctx context.Context, o executionOrder) (orderRe
 		r.userError = 1
 		return r, nil
 	}
+	if o.code != "REST" {
+		if len(people) != 1 || a.kind != restCharacter {
+			err = s.actionFeedback(ctx, o, &r, "A single character is required.", "Ein einzelner Charakter ist erforderlich.")
+			return r, err
+		}
+		if o.code == "MOV" {
+			return s.moveCharacter(ctx, o, r, people[0], args)
+		}
+		return s.oddJobs(ctx, o, r, people[0], args)
+	}
+	// myr_REST (morg_player_order_code:4445) and Rest (msim_character_actions_healing:83).
+	days := actionDays(args)
 	// Preparation_Days_Over has a zero threshold here. d_time - d_days
 	// is never positive, so Reduce_GOBs_Time_Left exits without a write (#38).
 	if days > 0 {

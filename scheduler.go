@@ -57,7 +57,7 @@ func (s *simulation) executeOrders(ctx context.Context) error {
 func (s *simulation) dueOrders(ctx context.Context, parallel bool) ([]executionOrder, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT id_order_to_be_executed,fi_position,coalesce(di_first_runtime_param_index,0),
 		coalesce(fi_execution_report,0),fi_order_execution_status,coalesce(dd_no_of_preparation_days,0),
-		fi_order,coalesce(ds_order_line,''),coalesce(ds_condition_line,''),coalesce(di_execution_priority,0)
+		id_order_code,coalesce(ds_order_line,''),coalesce(ds_condition_line,''),coalesce(di_execution_priority,0)
 		FROM tdta_order_to_be_executed JOIN tfix_order ON id_order_code=fi_order
 		WHERE fi_game=? AND dl_module_day<=? AND (db_parallel_execution AND db_executor_parameter)=? AND `+restActive+`
 		ORDER BY di_execution_priority,dl_module_day,id_order_to_be_executed`, s.game, s.date, parallel)
@@ -207,7 +207,7 @@ func (s *simulation) parallelOrders(ctx context.Context, orders []executionOrder
 	var processes []*process
 	areas := make(map[[3]int]*process)
 	for _, o := range orders {
-		if !strings.EqualFold(o.code, "REST") {
+		if actionRoutines[o.code] == "" {
 			ok, err := s.orderCondition(ctx, o.condition)
 			if err != nil {
 				return err
@@ -285,14 +285,20 @@ const singleOrderProc = "morg_player_order_execution: Execute_Single_Order"
 func (s *simulation) runOrder(ctx context.Context, o executionOrder) error {
 	s.record(ctx, false, singleOrderProc, fmt.Sprintf("Now executing order #%d %s", o.id, o.line))
 	var r orderResult
-	if strings.EqualFold(o.code, "REST") {
+	if actionRoutines[o.code] != "" {
 		var err error
-		r, err = s.executeRest(ctx, o)
+		r, err = s.executeAction(ctx, o)
 		if err != nil {
 			return err
 		}
 	} else {
-		s.record(ctx, true, singleOrderProc, fmt.Sprintf("Unsupported order %s (#%d)", o.code, o.id))
+		// Imported queues bypass the offline compiler. Explain the refusal
+		// to the issuing position, without echoing a stored executable line.
+		message := fmt.Sprintf("Unsupported order %s (#%d)", o.code, o.id)
+		s.record(ctx, true, singleOrderProc, message)
+		if err := s.actionFeedback(ctx, o, &r, message, fmt.Sprintf("Nicht unterstützter Befehl %s (#%d)", o.code, o.id)); err != nil {
+			return err
+		}
 	}
 	return s.saveOrderResult(ctx, o, r)
 }

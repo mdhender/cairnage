@@ -92,6 +92,77 @@ func TestOfflineDays(t *testing.T) {
 	checkValue(t, world, `SELECT count(*) FROM pragma_foreign_key_check`, "0")
 }
 
+func TestOfflineTwoPositions(t *testing.T) {
+	s := restSimulation(t, offlineFixture+`
+ INSERT INTO tfix_order(id_order_code,id_order_code_german,ds_order_name,ds_order_name_german,ds_basic_routine,dd_line_cost,
+ db_date_parameter,db_retry_parameter,db_repeat_parameter,db_executor_parameter,db_parallel_execution) VALUES
+ ('MOV','BEW','move','bewege','myr_MOVe',1,1,1,0,1,1),('ODDJ','ARBT','odd_jobs','Gelegenheitsarbeiten','myr_ODD_Jobs',1,1,1,1,1,1);
+ INSERT INTO trel_order_x_order_parameter VALUES('ODDJ','days',1,1);
+ INSERT INTO tfix_order_execution_status(id_order_execution_status) VALUES(1),(2),(4),(5);
+ UPDATE tkey_Mystic_Realms_game SET dl_report_cycle=1,dl_move_cycle=1,dd_syntax_error_line_size=.1,dn_setup_location_knowledge_radius=0;
+ UPDATE tkey_Mystic_Realms_position SET db_active=1,fi_main_character=24 WHERE id_position=12;
+ INSERT INTO tkey_item(id_item,dn_weight,dn_price,db_money,dn_money_value,db_divisible) VALUES(1,1,1,1,1,1);
+ INSERT INTO tfix_character_class(id_character_class,dn_odd_job_income_base) VALUES(17,2);
+ UPDATE tkey_habitation SET cf_inhabitants=10000 WHERE id_habitation=1;
+ UPDATE tkey_character SET fi_group=0,fi_soul_in_group=0,fi_habitation=1,fi_soul_in_habitation=1,
+ fi_character_class=17,dn_class_level=2,cf_physical_game=7,cf_ordering_game=7 WHERE id_character=21;
+ INSERT INTO tkey_character(id_character,ds_first_name,fi_body_map,fi_body_x_coord,fi_body_y_coord,fi_soul_map,fi_soul_x_coord,fi_soul_y_coord,
+ cf_physical_game,cf_ordering_game,dn_constitution) VALUES(24,'Scout',1,3,8,1,3,8,7,7,6);
+ INSERT INTO tfix_terrain_type(id_terrain_type,ds_terrain_type_name,dn_sight_range) VALUES(1,'Meadow',30);
+ UPDATE tkey_area SET fi_terrain_type=1,dn_current_weather=1;
+ INSERT INTO tfix_travel_mode(id_travel_mode) VALUES(1);
+ INSERT INTO trel_race_travel_speed VALUES(1,1,6);`)
+	var source string
+	if err := s.db.QueryRow(`SELECT file FROM pragma_database_list WHERE name='main'`).Scan(&source); err != nil {
+		t.Fatal(err)
+	}
+	inbox := writeMoves(t, map[string]string{
+		"work.txt": "begin_Mys(7,11,pilot,31,Orchid)\nodd_jobs(c#21)\nbuy(c#21,1)\nend_Mys()",
+		"walk.txt": "begin_Mys(7,12,second,32,Quartz)\nmove(c#24,\"3\")\nmove(g#31,1)\nend_Mys()",
+	})
+	base := t.TempDir()
+	first := filepath.Join(base, "first")
+	if err := RunOffline(t.Context(), source, inbox, first, 7, 1); err != nil {
+		t.Fatal(err)
+	}
+	world := filepath.Join(first, "world.db")
+	db := reopenCycle(t, world)
+	checkValue(t, db, `SELECT group_concat(fi_order||':'||fi_order_execution_status ORDER BY fi_position) FROM tdta_order_to_be_executed`, "ODDJ:7,MOV:7")
+	checkValue(t, db, `SELECT count(*) FROM tkey_Mystic_Realms_position WHERE dl_last_move_syntax_errors=1 AND abs(dd_last_move_size-1.1)<.001`, "2")
+	checkValue(t, db, `SELECT count(*) FROM trel_character_x_item WHERE fi_character=21 AND fi_item=1 AND dl_amount>0`, "1")
+	checkValue(t, db, `SELECT fi_body_x_coord=4 AND fi_soul_x_coord=4 AND dn_time_left<1 FROM tkey_character WHERE id_character=24`, "1")
+	report := func(dir, position string) string {
+		t.Helper()
+		data, err := os.ReadFile(filepath.Join(dir, "cycle-1/reports/position-"+position+".txt"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	work, walk := report(first, "11"), report(first, "12")
+	if !strings.Contains(work, "earned") || !strings.Contains(work, "unsupported order") || strings.Contains(work, "walked") ||
+		!strings.Contains(walk, "walked to (4,8)") || !strings.Contains(walk, "Sighted: Border") || strings.Contains(walk, "earned") {
+		t.Fatalf("unexpected private reports: %s\n%s", work, walk)
+	}
+	second := filepath.Join(base, "second")
+	next := writeMoves(t, map[string]string{
+		"work.txt": "begin_Mys(7,11,pilot,31,Orchid)\nrest(c#21)\nend_Mys()",
+		"walk.txt": "begin_Mys(7,12,second,32,Quartz)\nodd_jobs(c#21)\nend_Mys()",
+	})
+	if err := RunOffline(t.Context(), world, next, second, 7, 1); err != nil {
+		t.Fatal(err)
+	}
+	resumed := reopenCycle(t, filepath.Join(second, "world.db"))
+	checkValue(t, resumed, cycleState, "14/1/0")
+	checkValue(t, resumed, `SELECT group_concat(dl_moves_sent_out ORDER BY dl_game_date) FROM tdta_Mystic_Realms_game_move_log`, "2,2")
+	checkValue(t, resumed, `SELECT fi_order_execution_status FROM tdta_order_to_be_executed WHERE fi_position=12 AND dl_module_day=14`, "2")
+	if !strings.Contains(report(second, "12"), "Not yours") || strings.Contains(report(second, "11"), "Not yours") {
+		t.Fatal("wrong-owner failure did not stay with the sender")
+	}
+	checkValue(t, resumed, `PRAGMA integrity_check`, "ok")
+	checkValue(t, resumed, `SELECT count(*) FROM pragma_foreign_key_check`, "0")
+}
+
 func TestOfflineRetry(t *testing.T) {
 	s := restSimulation(t, offlineFixture+`ALTER TABLE tfix_file_format RENAME TO unavailable;`)
 	var source string

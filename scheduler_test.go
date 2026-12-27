@@ -10,6 +10,7 @@ import (
 
 const schedulerFixture = moveFixture + `
 INSERT INTO tfix_Mystic_Realms_simulation_status VALUES(2,'parallel');
+INSERT INTO tfix_report_type(id_report_type) VALUES(3);
 UPDATE tkey_Mystic_Realms_game SET fi_simulation_status=1;
 INSERT INTO tfix_order_execution_status(id_order_execution_status) VALUES(1),(2),(3),(4),(5),(6),(7);
 INSERT INTO tfix_user_error_type(id_user_error_type) VALUES(1);
@@ -47,6 +48,7 @@ func TestSchedulerEligibility(t *testing.T) {
 	checkValue(t, db, `SELECT group_concat(event ORDER BY id) FROM events`, "2,7,1,status2,status1,9,10,11")
 	checkValue(t, db, `SELECT fi_simulation_process FROM tdta_order_to_be_executed WHERE fi_game=8`, "0")
 	checkValue(t, db, `SELECT count(*) FROM tdta_simulation_log WHERE db_error AND ds_entry_text LIKE 'Unsupported order %'`, "6")
+	checkValue(t, db, `SELECT count(*) FROM tdta_report WHERE fi_player_position=11 AND dm_text LIKE 'Unsupported order %'`, "6")
 	checkValue(t, db, `SELECT count(*) FROM tdta_order_to_be_executed WHERE fi_order_execution_status=1`, "7")
 }
 

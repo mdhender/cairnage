@@ -1,7 +1,7 @@
 # Offline orders
 
 The February 2008 `tfix_order` catalog has 97 entries.
-Cairnage 0.24.0-alpha handles 35 actions, recognizes 18 control and expression entries and strips comments.
+Cairnage 0.24.1-alpha handles 35 actions, recognizes 18 control and expression entries and strips comments.
 The other 43 entries are unavailable.
 This is a limited offline rehearsal, not a general-purpose turn processor.
 
@@ -240,17 +240,64 @@ Searches and examinations do not support breakable magical tools.
 Both players use their private reports to equip and travel, then submit fresh foraging orders after restart.
 The test checks the resulting food stores, privacy and database integrity.
 
-`go test . -run '^TestOfflineTwoPositions$' -count=1` creates a disposable world with daily turns.
-One player works while another walks east.
-The test reopens the world for new orders, checks an attempt to command the other player's character, and verifies private reports and database integrity.
+`go test . -run '^TestOfflineTwoPositions$' -count=1` runs both daily turns and two consecutive five-day turns.
+The five-day scenario issues initial reports, reopens the completed world for fresh moves and replays the first day of turn two.
+It checks private results, costs, queued orders, saved possessions, training and database integrity.
 
-For a local run, use `go run ./cmd/simulate -source cairnage.db -game 10 -inbox .cairnage-moves -out .cairnage-turn1`.
-Each run requires a new output directory.
-Use the completed `world.db` as the next source and supply a fresh inbox.
-To replay a failed day, pair that cycle's `before.db` with its `moves/` instead.
+### Run two five-day turns
+
+Start with a private Game 10 copy prepared for two active positions, synthetic logins and an initial report due tomorrow.
+Use a fresh output directory each time.
 The simulator never delivers reports.
-Game 10 uses five-day move and report cycles.
-After the first report, a move on day 231 can delay that player's next report until day 235.
+After each run, read each position's own `cycle-*/reports/position-*.txt` and write a new inbox before continuing.
+
+```sh
+go run ./cmd/simulate -game 10 -source .cairnage-start/world.db -days 1 -out .cairnage-initial
+go run ./cmd/simulate -game 10 -source .cairnage-initial/world.db -days 5 -inbox .cairnage-moves1 -out .cairnage-turn1
+go run ./cmd/simulate -game 10 -source .cairnage-turn1/world.db -days 5 -inbox .cairnage-moves2 -out .cairnage-turn2
+```
+
+For example, if the town report shows character 21, skill 2 and the previous attempt at building 7, use these lines inside the next move:
+
+```text
+seek: find(c#21,b#7,0)
+if ORSU("seek") then rest(1,c#21)
+train(2,c#21,sk#2)
+```
+
+For the outdoor party, use the new group ID under **Your world**, for example `if HAST("g#31") > 0 then rest(1,g#31)`.
+The number before the executor is a day offset.
+Labels only refer to orders in the current move.
+
+To replay one day, pair its `before.db` with its saved `moves/` and compare the result with that cycle's `after.db`.
+Only the first day uses the checkpoint seed.
+Later days draw fresh seeds from the clock.
+
+```sh
+go run ./cmd/simulate -game 10 -days 1 -source .cairnage-turn2/cycle-1/before.db -inbox .cairnage-turn2/cycle-1/moves -out .cairnage-replay
+```
+
+### Beta decision: two prepared starts only
+
+Both Game 10 positions received reports on days 226, 231 and 236.
+Neither needed a database edit between turns.
+Day 232 replayed with matching characters, possessions, order results, costs, retries and report recipients.
+Both completed worlds and the replay returned `ok` from `PRAGMA integrity_check` and no rows from `PRAGMA foreign_key_check`.
+
+| Scope               | Rehearsal result |
+| ------------------- | ---------------- |
+| Unaided after setup | The outdoor player formed a party, equipped a knife, traveled east and foraged. The arrival report gave the new group ID and coordinates. The town player earned money, bought timber, found the school again and gained experience despite the training error. Both conditional rests ran. |
+| Prepared starts     | Start one player outdoors with gear and one in a populated settlement. Supply provisions, funds and relevant skills. Brief the town player on market stock, public buildings and a living independent recruit. The initial report lacked those targets. The school refused admission and the recruit declined after negotiations. An earlier attempt targeted a dead character and a tavern with a food shortage. |
+| Blocked             | Players cannot enter or leave settlements or use direct building visits ([#95](https://github.com/mdhender/cairnage/issues/95)). Standalone charting fails ([#151](https://github.com/mdhender/cairnage/issues/151)). A successful search does not persist new knowledge ([#105](https://github.com/mdhender/cairnage/issues/105)). |
+
+The wrong-owner test deliberately borrowed the town character ID from the other report.
+Only the sender saw the refusal.
+It cost one line, as did the refused direct visit.
+The false `HAST > 2` order stayed queued with all three retries and cost two lines including the test.
+
+Before offering a journey between town and wilderness, decide separately whether to correct the settlement location check and test a round trip.
+To remove the starting brief, report visible local targets and market stock with usable IDs.
+Movement already supplied the arrival information for this route.
 
 ## Unavailable catalog entries
 

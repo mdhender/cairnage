@@ -14,22 +14,37 @@ import (
 	"strings"
 )
 
+type dayStage int
+
+const (
+	throughCompilation dayStage = iota
+	throughOrders
+	throughPayments
+)
+
 // CompileMoves prepares one pending day on a disposable database and compiles
 // a dedicated local inbox. It does not execute orders or complete the day.
 // The checkpoint directory must be new. Consumed files move to a private
 // archive inside the inbox; held files remain in place for the next attempt.
 func CompileMoves(ctx context.Context, db *sql.DB, game int, inbox, checkpoint string) error {
-	return runPendingDay(ctx, db, game, inbox, checkpoint, false)
+	return runPendingDay(ctx, db, game, inbox, checkpoint, throughCompilation)
 }
 
 // RunThroughOrders prepares a disposable world and compiles the same local
 // inbox as CompileMoves, then runs day resets and due orders. It leaves the
 // day pending. Restore the checkpoint before replaying the day.
 func RunThroughOrders(ctx context.Context, db *sql.DB, game int, inbox, checkpoint string) error {
-	return runPendingDay(ctx, db, game, inbox, checkpoint, true)
+	return runPendingDay(ctx, db, game, inbox, checkpoint, throughOrders)
 }
 
-func runPendingDay(ctx context.Context, db *sql.DB, game int, inbox, checkpoint string, execute bool) (err error) {
+// RunThroughPayments extends RunThroughOrders through ownership, supply,
+// production and hired payments. As with RunThroughOrders, use a disposable
+// world and restore the checkpoint before replay. The day is not complete.
+func RunThroughPayments(ctx context.Context, db *sql.DB, game int, inbox, checkpoint string) error {
+	return runPendingDay(ctx, db, game, inbox, checkpoint, throughPayments)
+}
+
+func runPendingDay(ctx context.Context, db *sql.DB, game int, inbox, checkpoint string, stop dayStage) (err error) {
 	if err := os.Mkdir(checkpoint, 0700); err != nil {
 		return err
 	}
@@ -42,13 +57,16 @@ func runPendingDay(ctx context.Context, db *sql.DB, game int, inbox, checkpoint 
 		s.record(ctx, true, "morg_player_order_compilation: Compile_Moves", err.Error())
 		return err
 	}
-	if !execute {
+	if stop == throughCompilation {
 		return nil
 	}
 	if err := s.startDay(ctx); err != nil {
 		s.record(ctx, true, "msim_day_begin: Beginning_of_Simulation_Day_Resets", err.Error())
 	}
-	return s.executeOrders(ctx)
+	if err := s.executeOrders(ctx); err != nil || stop == throughOrders {
+		return err
+	}
+	return s.endDayThroughPayments(ctx)
 }
 
 type orderDefinition struct {

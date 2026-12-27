@@ -18,6 +18,7 @@ type simulation struct {
 	debug, stopOnErrors, skipGMTasks, regenerate bool
 	magicFactor, fluctuation                     float32
 	fluctuationSeed                              int
+	chaos                                        float64
 	simulationDay
 }
 

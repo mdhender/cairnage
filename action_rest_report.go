@@ -108,6 +108,17 @@ func (s *simulation) restReport(ctx context.Context, o executionOrder, r *orderR
 		de = strings.ReplaceAll(beschreibung, "<#1>", de)
 	}
 	fill := func(t, date, name string) string {
+		if id == 79 || id == 80 {
+			// The third insertion is sex for characters. With no insertion
+			// for units, Fill_Special_Templates chooses a random alternative.
+			t = supplyChoice.ReplaceAllStringFunc(t, func(tag string) string {
+				options := strings.Split(tag[5:len(tag)-2], `","`)
+				if r.actor.kind == restGroup {
+					return options[int(s.random.Float64()*float64(len(options)))]
+				}
+				return options[min(max(amount, 1), len(options))-1]
+			})
+		}
 		if id >= 9213 {
 			t = restVerb.ReplaceAllStringFunc(t, func(word string) string {
 				parts := restVerb.FindStringSubmatch(word)

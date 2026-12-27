@@ -5,8 +5,42 @@ package cairnage
 
 import (
 	"context"
+	"database/sql"
 	"math"
 )
+
+// Soldier_Unit_Eff_Skill_Level (mstd_soldier:22,136,378,462). Skill uses
+// the type category and ignores the computed attribute factor (#132).
+func (s *simulation) forageSoldierSkill(ctx context.Context, m restMember, world int) (float64, error) {
+	var level, health, intelligence, mutation float64
+	var physical bool
+	err := s.db.QueryRowContext(ctx, `SELECT coalesce(u.dn_experience_level*k.dn_level_factor,0),u.dn_unwounded,
+ r.dn_intelligence,coalesce(x.dn_intelligence_factor,1),
+ NOT (t.db_separated_soul AND NOT u.db_soul_materializing) AND EXISTS(
+ SELECT 1 FROM tkey_map JOIN tkey_plane ON id_plane=fi_plane WHERE id_map=? AND db_material)
+ FROM tkey_soldier_unit u JOIN tkey_soldier_type t ON t.id_soldier_type=u.fi_soldier_type
+ JOIN tkey_race r ON id_race=t.fi_race LEFT JOIN tkey_mutation x ON x.id_mutation=t.fi_mutation AND x.id_mutation<>0
+ LEFT JOIN trel_soldier_type_x_skill k ON k.fi_soldier_type=t.fi_soldier_type_category AND k.fi_skill=13
+ WHERE u.id_soldier_unit=?`, world, m.id).Scan(&level, &health, &intelligence, &mutation, &physical)
+	if err != nil || level == 0 {
+		return 0, err
+	}
+	ability := math.Sqrt(m.fresh) * health
+	if physical {
+		factors, err := s.tradeRows(ctx, func(rows *sql.Rows, f *float64) error { return rows.Scan(f) }, `SELECT dn_intelligence_factor
+ FROM trel_soldier_unit_x_ailment JOIN tfix_ailment ON id_ailment=fi_ailment
+ WHERE fi_soldier_unit=? AND NOT db_momentarily_ineffective`, m.id)
+		if err != nil {
+			return 0, err
+		}
+		factor := 1.
+		for _, v := range factors {
+			factor *= v
+		}
+		ability *= mentalHandicap(float64(float32(intelligence*(factor*mutation))), intelligence)
+	}
+	return float64(float32(float64(float32(level)) * ability)), nil
+}
 
 // Current_Encumbrance_Factor with Carry_Capacity_Left over all possessions
 // (mstd_character:2340, 3187). Check_Mount_Suitable assumes a character on

@@ -117,12 +117,6 @@ func (s *simulation) forage(ctx context.Context, f *forageRun, urgent, fields, l
 	if water {
 		return reject("FOR cannot yet forage on water.", "FOR kann noch nicht auf dem Wasser nach Nahrung suchen.")
 	}
-	for _, p := range f.people {
-		if p.kind == restSoldier {
-			// Soldier_Unit_Eff_Skill_Level is not ported.
-			return reject("FOR cannot yet forage with soldier units.", "FOR kann noch nicht mit Soldateneinheiten nach Nahrung suchen.")
-		}
-	}
 	f.size = 0
 	for _, p := range f.people {
 		f.size += p.amount
@@ -234,6 +228,16 @@ func (s *simulation) forage(ctx context.Context, f *forageRun, urgent, fields, l
 	if f.group {
 		total := 0.
 		for _, m := range f.people {
+			if m.kind == restSoldier {
+				// Eff_Skill_Level_GOL adds skill once per unit but counts
+				// every soldier in the denominator (#142).
+				v, err := s.forageSoldierSkill(ctx, m, f.world)
+				if err != nil {
+					return 0, err
+				}
+				total += v
+				continue
+			}
 			v, rejected, err := s.forageMemberSkill(ctx, m)
 			if err != nil {
 				return 0, err
@@ -288,6 +292,10 @@ func (s *simulation) forage(ctx context.Context, f *forageRun, urgent, fields, l
 	}
 	willing := 0
 	for _, m := range f.people {
+		if m.kind == restSoldier {
+			willing += m.amount // Only characters take Loyalty_Check.
+			continue
+		}
 		morality := s.random.Float64() < .1
 		loyalty := s.random.Float64() < .1
 		agreed, en, de, err := s.loyaltyCheck(ctx, loyaltyArgs{id: m.id, danger: danger, legality: legality, wealth: .75, urgent: urgent,
@@ -304,7 +312,6 @@ func (s *simulation) forage(ctx context.Context, f *forageRun, urgent, fields, l
 	if float64(willing) < float64(f.size)/2 {
 		return 5, s.forageDone(ctx, f, 0)
 	}
-	f.size = willing
 	chance := (math.Atan((skill-.8+1)*math.Tan(1.4*math.Pi)) + math.Pi/2) / math.Pi // Unopposed_Skill_Test_Prob
 	var success bool
 	if f.group {
@@ -314,7 +321,7 @@ func (s *simulation) forage(ctx context.Context, f *forageRun, urgent, fields, l
 	}
 	food := 0.
 	if success {
-		food = fertility * growth * game * skill * f.days * 3 * float64(f.size)
+		food = fertility * growth * game * skill * f.days * 3 * float64(willing)
 		var d float64
 		if f.group {
 			d = (s.random.Float64() + s.random.Float64()) / 2 // Bell_Rnd(0.5, 2)
@@ -324,7 +331,7 @@ func (s *simulation) forage(ctx context.Context, f *forageRun, urgent, fields, l
 		food = math.RoundToEven(food*((3-1./3)*math.Pow(d, 3)+1./3)*100) / 100
 	}
 	if food <= 0 {
-		en, de := s.filledText(ctx, s.forageSelectOf(832, 826), []any{f.en, terrainEn, f.theyEn}, []any{f.de, terrainDe, f.theyDe, f.size})
+		en, de := s.filledText(ctx, s.forageSelectOf(832, 826), []any{f.en, terrainEn, f.theyEn}, []any{f.de, terrainDe, f.theyDe, willing})
 		f.add(en, de)
 		return 5, s.forageDone(ctx, f, 0)
 	}
@@ -333,6 +340,8 @@ func (s *simulation) forage(ctx context.Context, f *forageRun, urgent, fields, l
 	}
 	test := float64(float32(1 / (fertility * growth * game)))
 	if f.group {
+		// Get_Skill_Experience_by_Doing_Group uses the original group,
+		// including refusers and soldiers in the divisor (#142).
 		for _, m := range f.people {
 			if m.kind == restCharacter {
 				if err := s.skillExperienceByDoing(ctx, m.id, 13, test, 1/float64(f.size), 1); err != nil {
@@ -345,7 +354,7 @@ func (s *simulation) forage(ctx context.Context, f *forageRun, urgent, fields, l
 	}
 	daysEn, daysDe := forageDuration(f.days)
 	amountEn, amountDe := s.forageAmount(ctx, food)
-	ratio := food / (f.days * float64(f.size))
+	ratio := food / (f.days * float64(willing))
 	status := 6
 	if ratio <= .2*(.75+.5*s.random.Float64()) {
 		status = 5

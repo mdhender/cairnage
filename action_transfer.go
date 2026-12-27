@@ -5,8 +5,6 @@ package cairnage
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 	"fmt"
 	"math"
 	"strconv"
@@ -17,7 +15,7 @@ func init() {
 	// The wrapper also accepts buildings and rural or urban population
 	// groups (morg_player_order_code:2951). lookupActor resolves only
 	// characters, groups and soldier units, so those executors end with
-	// the wrong-position report; groups are rejected in transferItems.
+	// the wrong-position report.
 	playerActions["TRIT"] = playerAction{routine: "myr_TRansfer_ITem", kinds: []int{restCharacter, restGroup}, maxParams: -1,
 		params: transferParams, run: (*simulation).transferItems}
 }
@@ -41,35 +39,119 @@ type transferSlot struct {
 	amount, condition float64
 }
 
+// GOB_by_Name restricted to items. Unknown names resolve to item zero.
+func (s *simulation) orderItemID(ctx context.Context, name string) (int, error) {
+	if prefix, tail, ok := strings.Cut(name, "#"); ok {
+		if prefix != "" {
+			var item bool
+			if err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM tfix_game_object WHERE id_game_object=14 AND (ds_input_letters=?1 OR ds_input_letters_german=?1))`, strings.TrimSpace(prefix)).Scan(&item); err != nil || !item {
+				return 0, err
+			}
+		}
+		name = tail
+	}
+	var id int
+	err := s.db.QueryRowContext(ctx, `SELECT coalesce(min(id_item),0) FROM tkey_item WHERE id_item>0 AND (CAST(id_item AS TEXT)=?1 OR upper(?1) IN
+ (upper(ds_item_name),upper(ds_plural_name),upper(ds_item_name_german),upper(ds_plural_name_german)))`, strings.TrimSpace(name)).Scan(&id)
+	return id, err
+}
+
 type transferOwned struct {
 	item              int
 	amount, condition float64
 	divisible         bool
 }
 
-// Location_Of for a character and Physical_Location_Of(..., True): the
-// direct container and the first area, habitation, building or dungeon.
-func (s *simulation) gameObjects(ctx context.Context, character int) (gameObject, gameObject, error) {
-	direct, err := s.locationOf(ctx, gameObject{kind: restCharacter, id: character})
-	if err != nil {
-		return direct, gameObject{}, err
+type transferParty struct {
+	gameObject
+	people []restMember
+	owner  int
+	en, de string
+}
+
+func (s *simulation) transferParty(ctx context.Context, a executor, people []restMember) (transferParty, error) {
+	p := transferParty{gameObject: gameObject{kind: a.kind, id: a.id}, people: people, owner: a.id}
+	if a.kind == restGroup {
+		en, de, err := s.groupName(ctx, a.id)
+		if err != nil {
+			return p, err
+		}
+		p.en, p.de = "the "+en, "die "+de
+		err = s.db.QueryRowContext(ctx, `SELECT fi_leading_character FROM tkey_group WHERE id_group=?`, a.id).Scan(&p.owner)
+		return p, err
 	}
-	physical, err := s.physicalLocationOf(ctx, gameObject{kind: restCharacter, id: character}, true)
-	return direct, physical, err
+	if len(people) != 1 {
+		return p, fmt.Errorf("character #%d not found", a.id)
+	}
+	p.en, p.de = people[0].en, people[0].de
+	return p, nil
+}
+
+// Check_Constellation_Of_Spheres tests the acting object's values even
+// when checking the target (#123). The source stops on either failure.
+func (s *simulation) itemMaterial(ctx context.Context, a executor) error {
+	spirit, err := s.restSpirit(ctx, a, a.id)
+	if err != nil {
+		return err
+	}
+	if spirit {
+		panic("Check_Constellation_Of_Spheres: spirit space")
+	} // #39
+	if a.kind == restCharacter {
+		var material bool
+		if err := s.db.QueryRowContext(ctx, `SELECT (NOT db_separated_soul OR db_soul_materializing) AND NOT db_illusion FROM tkey_character WHERE id_character=?`, a.id).Scan(&material); err != nil {
+			return err
+		}
+		if !material {
+			panic("Check_Constellation_Of_Spheres: no material body")
+		}
+	}
+	return nil
+}
+
+// Have_Minimum_Ableness and Have_Minimum_Age (mstd_game_object:6908,6976)
+// each require one qualifying character, not necessarily the same one.
+func (s *simulation) itemRequirements(ctx context.Context, people []restMember, minimum float64, age float64) (int, error) {
+	able, old := false, false
+	for _, p := range people {
+		if p.kind != restCharacter {
+			continue
+		}
+		if !old {
+			years, err := s.standardAge(ctx, p.id)
+			if err != nil {
+				return 0, err
+			}
+			old = years >= age
+		}
+		if !able {
+			ability, err := s.currentAbleness(ctx, p.id, true, true)
+			if err != nil {
+				return 0, err
+			}
+			able = ability >= minimum
+		}
+		if old && able {
+			return 0, nil
+		}
+	}
+	if !old {
+		return 8187, nil
+	}
+	return 8185, nil
 }
 
 // myr_TRansfer_ITem (morg_player_order_code:2955–3010) and Transfer_Item
-// (msim_organizational_actions_transfer:177–520) for one character giving
-// to another character of the same position.
+// (msim_organizational_actions_transfer:177–520) within one position.
 func (s *simulation) transferItems(ctx context.Context, o executionOrder, r orderResult, people []restMember, args []argument) (orderResult, error) {
 	reject := func(en, de string) (orderResult, error) {
 		err := s.actionFeedback(ctx, o, &r, en, de)
 		return r, err
 	}
-	if r.actor.kind != restCharacter || len(people) != 1 {
-		return reject("TRIT supports only a character giving items.", "TRIT unterstützt nur einen Charakter als Geber.")
+	giver, err := s.transferParty(ctx, r.actor, people)
+	if err != nil {
+		return r, err
 	}
-	giver := people[0]
 	current := gobTimeLeft(people)
 	days := current
 	targetOrder := o
@@ -88,10 +170,8 @@ func (s *simulation) transferItems(ctx context.Context, o executionOrder, r orde
 	for i := 3; i < len(args); i += 2 {
 		slot := transferSlot{amount: optionalFloat(args, i, -1), condition: 1}
 		if i+1 < len(args) {
-			name := strings.TrimSpace(args[i+1].text)
-			err := s.db.QueryRowContext(ctx, `SELECT id_item FROM tkey_item WHERE id_item>0 AND (CAST(id_item AS TEXT)=?1 OR upper(?1) IN
- (upper(ds_item_name),upper(ds_plural_name),upper(ds_item_name_german),upper(ds_plural_name_german))) ORDER BY id_item LIMIT 1`, name).Scan(&slot.item)
-			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			slot.item, err = s.orderItemID(ctx, args[i+1].text)
+			if err != nil {
 				return r, err
 			}
 		}
@@ -115,7 +195,7 @@ func (s *simulation) transferItems(ctx context.Context, o executionOrder, r orde
 	}
 	switch target.kind {
 	case 0:
-	case restCharacter:
+	case restCharacter, restGroup:
 		owner, err := s.restOwner(ctx, target)
 		if err != nil {
 			return r, err
@@ -123,47 +203,47 @@ func (s *simulation) transferItems(ctx context.Context, o executionOrder, r orde
 		// Belongs_to_Same_Game_Position makes Find_Main a trivial case.
 		// Other positions need the search rules and the receiver report.
 		if owner == 0 || owner != o.position {
-			return reject("TRIT can only give items to a character of your own position.", "TRIT kann Gegenstände nur an Charaktere der eigenen Position übergeben.")
+			return reject("TRIT requires a character or group of your own position.", "TRIT erfordert einen Charakter oder eine Gruppe der eigenen Position.")
 		}
 	default:
-		// Dislike_Level_Person_List (mstd_game_object) is not ported.
-		return reject("TRIT cannot give items to a group yet.", "TRIT kann noch keine Gegenstände an Gruppen übergeben.")
+		return reject("TRIT requires a character or group.", "TRIT erfordert einen Charakter oder eine Gruppe.")
 	}
-	var giverPlace, targetDirect, targetPlace gameObject
-	if _, giverPlace, err = s.gameObjects(ctx, giver.id); err != nil {
+	giverPlace, err := s.physicalLocationOf(ctx, giver.gameObject, true)
+	if err != nil {
 		return r, err
 	}
-	var receiver restMember
-	if target.kind == restCharacter {
-		if targetDirect, targetPlace, err = s.gameObjects(ctx, target.id); err != nil {
-			return r, err
-		}
+	var targetPlace gameObject
+	receiver := transferParty{en: "something", de: "etwas"}
+	if target.kind != 0 {
 		members, err := s.restMembers(ctx, target)
 		if err != nil {
 			return r, err
 		}
-		if len(members) != 1 {
-			return r, fmt.Errorf("character #%d not found", target.id)
+		receiver, err = s.transferParty(ctx, target, members)
+		if err != nil {
+			return r, err
 		}
-		receiver = members[0]
+		targetPlace, err = s.physicalLocationOf(ctx, receiver.gameObject, true)
+		if err != nil {
+			return r, err
+		}
 		// Check_Same_Physical_Location moves the giver to the target's
 		// subarea with Movement_Main, which is not ported here.
-		if targetDirect.kind == gobArea && giverPlace == targetPlace {
-			var same bool
-			err := s.db.QueryRowContext(ctx, `SELECT a.dy_half_axis=b.dy_half_axis AND a.dd_traverse_point=b.dd_traverse_point FROM tkey_character a JOIN tkey_character b ON b.id_character=? WHERE a.id_character=?`, target.id, giver.id).Scan(&same)
+		if giverPlace.kind == gobArea && giverPlace == targetPlace {
+			from, err := s.subareaLocationIn(ctx, giver.gameObject)
 			if err != nil {
 				return r, err
 			}
-			if !same {
+			to, err := s.subareaLocationIn(ctx, receiver.gameObject)
+			if err != nil {
+				return r, err
+			}
+			if !sameSubarea(from, to) {
 				return reject("TRIT cannot yet walk to another part of the area.", "TRIT kann noch nicht in einen anderen Teil des Gebiets gehen.")
 			}
 		}
 	}
-	names := func(p restMember) [2]string { return [2]string{p.en, p.de} }
-	executor, receiverName := names(giver), [2]string{"something", "etwas"}
-	if target.kind == restCharacter {
-		receiverName = names(receiver)
-	}
+	executor, receiverName := [2]string{giver.en, giver.de}, [2]string{receiver.en, receiver.de}
 	// Leading_Sentence_For_User_Error (morg_player_order_execution:2130)
 	// at the giver's Physical_Location_Of, which Ensure_Correct_Action_Parameters
 	// uses for the missing location.
@@ -206,52 +286,41 @@ func (s *simulation) transferItems(ctx context.Context, o executionOrder, r orde
 	if err := s.restLink(ctx, o, &r, true); err != nil {
 		return r, err
 	}
-	if target.id == giver.id {
+	if receiver.gameObject == giver.gameObject {
 		if err := fail(8110, []any{executor[0]}, []any{executor[1]}); err != nil {
 			return r, err
 		}
 	}
-	spirit, err := s.restSpirit(ctx, r.actor, 0)
-	if err != nil {
+	if err := s.itemMaterial(ctx, r.actor); err != nil {
 		return r, err
 	}
-	var material bool
-	if err := s.db.QueryRowContext(ctx, `SELECT (NOT db_separated_soul OR db_soul_materializing) AND NOT db_illusion FROM tkey_character WHERE id_character=?`, giver.id).Scan(&material); err != nil {
-		return r, err
-	}
-	// Check_Constellation_Of_Spheres tests the target's sphere and body
-	// with the acting character's values (#123) and stops.
-	if spirit {
-		panic("Check_Constellation_Of_Spheres: spirit space") // #39
-	}
-	if !material {
-		panic("Check_Constellation_Of_Spheres: no material body") // #123
-	}
-	for _, p := range []struct {
-		id   int
-		name [2]string
-	}{{giver.id, executor}, {receiver.id, receiverName}} {
-		ability, err := s.currentAbleness(ctx, p.id, true, true)
+	for _, p := range []transferParty{giver, receiver} {
+		text, err := s.itemRequirements(ctx, p.people, .1, 0)
 		if err != nil {
 			return r, err
 		}
-		if ability < .1 {
-			if err := fail(8185, []any{p.name[0]}, []any{p.name[1]}); err != nil {
+		if text != 0 {
+			if err := fail(text, []any{p.en}, []any{p.de}); err != nil {
 				return r, err
 			}
 		}
 	}
 	// Check_All_Parameters keeps only the last failing status text.
-	for i, p := range []restMember{giver, receiver} {
-		var imprisoned, moving bool
-		if err := s.db.QueryRowContext(ctx, `SELECT db_imprisoned,db_currently_moving FROM tkey_character WHERE id_character=?`, p.id).Scan(&imprisoned, &moving); err != nil {
+	for i, p := range []transferParty{giver, receiver} {
+		// Group flag checks return false (#40); travel follows the outer group.
+		moving, err := s.marketTraveling(ctx, p.owner)
+		if err != nil {
+			return r, err
+		}
+		var imprisoned bool
+		if err := s.db.QueryRowContext(ctx, `SELECT db_imprisoned FROM tkey_character WHERE id_character=?`, p.owner).Scan(&imprisoned); err != nil {
 			return r, err
 		}
 		text := 0
-		if i == 0 && imprisoned {
+		if p.kind == restCharacter && i == 0 && imprisoned {
 			text = 8190
 		}
-		if p.dead {
+		if p.kind == restCharacter && p.people[0].dead {
 			text = 8182
 		}
 		if moving {
@@ -268,9 +337,9 @@ func (s *simulation) transferItems(ctx context.Context, o executionOrder, r orde
 	}
 	// Check_Same_Physical_Location calls Find_Main, whose own parameter
 	// check also rejects hospitalized and enslaved searchers.
-	if giver.hospital || giver.slave {
+	if giver.kind == restCharacter && (people[0].hospital || people[0].slave) {
 		text := 8204
-		if giver.slave {
+		if people[0].slave {
 			text = 8197
 		}
 		if err := lead(); err != nil {
@@ -300,7 +369,7 @@ func (s *simulation) transferItems(ctx context.Context, o executionOrder, r orde
 
 // Transfer_Item after Ensure_Correct_Action_Parameters. A status of zero is
 // the handled runtime error that leaves Transfer_Item unset.
-func (s *simulation) transferKernel(ctx context.Context, o executionOrder, r *orderResult, giver, receiver restMember, request []transferSlot, place gameObject, days *float64, urgent bool) (int, error) {
+func (s *simulation) transferKernel(ctx context.Context, o executionOrder, r *orderResult, giver, receiver transferParty, request []transferSlot, place gameObject, days *float64, urgent bool) (int, error) {
 	const proc = "msim_organizational_actions_transfer: Transfer_Item"
 	if len(request) == 0 {
 		// UBound on the empty list raises an error before any text (#122).
@@ -316,7 +385,8 @@ func (s *simulation) transferKernel(ctx context.Context, o executionOrder, r *or
 		return 0, err
 	}
 	// Get_Possession_List has no ORDER BY; the item order is our choice (#120, #126).
-	rows, err := s.db.QueryContext(ctx, `SELECT fi_item,dl_amount+dn_fraction,dn_item_condition,db_divisible FROM trel_character_x_item JOIN tkey_item ON id_item=fi_item WHERE fi_character=? ORDER BY fi_item`, giver.id)
+	from, to := marketOwner(giver.kind), marketOwner(receiver.kind)
+	rows, err := s.db.QueryContext(ctx, `SELECT fi_item,dl_amount+dn_fraction,dn_item_condition,db_divisible FROM trel_`+from+`_x_item JOIN tkey_item ON id_item=fi_item WHERE fi_`+from+`=? ORDER BY fi_item`, giver.id)
 	if err != nil {
 		return 0, err
 	}
@@ -373,6 +443,10 @@ func (s *simulation) transferKernel(ctx context.Context, o executionOrder, r *or
 	if *days <= perItem*float64(len(given)) {
 		count := int(*days / perItem)
 		given, late = given[:count], given[count:]
+		// Rebuilding the timed list omits the condition (:369).
+		for i := range given {
+			given[i].condition = 1
+		}
 	}
 	wealth, err := s.transferValue(ctx, given, place, true)
 	if err != nil {
@@ -384,8 +458,8 @@ func (s *simulation) transferKernel(ctx context.Context, o executionOrder, r *or
 	}
 	gain := -wealth
 	value := strconv.FormatFloat(math.RoundToEven(market), 'f', -1, 64)
-	giverFactor := s.transferFactor(ctx, giver.id, receiver.id, gain > 0)
-	give, en, de, err := s.loyaltyCheck(ctx, loyaltyArgs{id: giver.id, wealth: gain * giverFactor, urgent: urgent,
+	giverFactor := s.transferFactor(ctx, giver.owner, receiver, gain > 0)
+	give, en, de, err := s.loyaltyCheck(ctx, loyaltyArgs{id: giver.owner, wealth: gain * giverFactor, urgent: urgent,
 		verbEn: "to transfer items with a total value of " + value + " shillings",
 		verbDe: "Gegenstände im Gesamtwert von " + value + " Schillingn zu übergeben"})
 	if err != nil {
@@ -398,8 +472,13 @@ func (s *simulation) transferKernel(ctx context.Context, o executionOrder, r *or
 		return 5, nil
 	}
 	receive := true
-	if s.dislikeCharacter(ctx, receiver.id, giver.id) > 1-.8+1.6*s.random.Float64() {
-		factor := s.transferFactor(ctx, receiver.id, giver.id, gain > 0)
+	if s.transferDislike(ctx, receiver, giver) > 1-.8+1.6*s.random.Float64() {
+		if receiver.kind == restGroup {
+			// rs_receiving!dd_morale on an unopened recordset (#147).
+			s.record(ctx, true, proc, "Object variable or With block variable not set")
+			return 0, nil
+		}
+		factor := s.transferFactor(ctx, receiver.id, giver, gain > 0)
 		receive, en, de, err = s.loyaltyCheck(ctx, loyaltyArgs{id: receiver.id, wealth: -gain * factor, urgent: urgent,
 			verbEn: "to receive items with a total value of " + value + " shillings",
 			verbDe: "Gegenstände im Gesamtwert von " + value + " Schillingn entgegenzunehmen"})
@@ -414,7 +493,13 @@ func (s *simulation) transferKernel(ctx context.Context, o executionOrder, r *or
 		}
 	}
 	for _, slot := range given {
-		if err := s.transferMove(ctx, giver.id, receiver.id, slot); err != nil {
+		if slot.amount <= 0 {
+			continue
+		}
+		if err := s.changeItemAmount(ctx, from, giver.id, slot.item, -slot.amount, slot.condition); err != nil {
+			return 0, err
+		}
+		if err := s.changeItemAmount(ctx, to, receiver.id, slot.item, slot.amount, slot.condition); err != nil {
 			return 0, err
 		}
 	}
@@ -449,9 +534,9 @@ func (s *simulation) transferKernel(ctx context.Context, o executionOrder, r *or
 	return 7, nil
 }
 
-// Factor_For_Wealth_Gain for two characters of the same position.
-func (s *simulation) transferFactor(ctx context.Context, from, to int, positive bool) float64 {
-	d := s.dislikeCharacter(ctx, from, to)
+// Factor_For_Wealth_Gain uses the owner's opinion, even for group stores.
+func (s *simulation) transferFactor(ctx context.Context, from int, to transferParty, positive bool) float64 {
+	d := s.transferDislike(ctx, transferParty{gameObject: gameObject{kind: restCharacter, id: from}, people: []restMember{{kind: restCharacter, id: from, amount: 1}}}, to)
 	factor := 1.
 	switch {
 	case positive && d < 0:
@@ -521,44 +606,114 @@ func (s *simulation) transferValue(ctx context.Context, items []transferSlot, pl
 	return total, nil
 }
 
-// Take_Away_Possession_List_From_GOB and Give_Possession_List_To_GOB for
-// characters. Add_Character_Possession_List keeps the receiver's condition,
-// and a new row takes the column default.
-func (s *simulation) transferMove(ctx context.Context, from, to int, slot transferSlot) error {
-	if slot.amount <= 0 {
-		return nil
+// Dislike_Level_Person_List (mstd_game_object:4792). Only a group
+// evaluating another party gives extra weight to either leader (:4208,4312).
+func (s *simulation) transferDislike(ctx context.Context, from, to transferParty) float64 {
+	if from.kind == restCharacter && to.kind == restCharacter {
+		return s.dislikeCharacter(ctx, from.id, to.id)
 	}
-	var whole int
-	var fraction float64
-	err := s.db.QueryRowContext(ctx, `SELECT dl_amount,dn_fraction FROM trel_character_x_item WHERE fi_character=? AND fi_item=?`, from, slot.item).Scan(&whole, &fraction)
-	if err != nil {
-		return err
-	}
-	whole, fraction = transferChange(whole, fraction, -slot.amount)
-	if whole <= 0 && fraction <= 0 {
-		_, err = s.db.ExecContext(ctx, `DELETE FROM trel_character_x_item WHERE fi_character=? AND fi_item=?`, from, slot.item)
-	} else {
-		_, err = s.db.ExecContext(ctx, `UPDATE trel_character_x_item SET dl_amount=?,dn_fraction=? WHERE fi_character=? AND fi_item=?`, whole, fraction, from, slot.item)
-	}
-	if err != nil {
-		return err
-	}
-	whole, fraction = 0, 0
-	err = s.db.QueryRowContext(ctx, `SELECT dl_amount,dn_fraction FROM trel_character_x_item WHERE fi_character=? AND fi_item=?`, to, slot.item).Scan(&whole, &fraction)
-	if errors.Is(err, sql.ErrNoRows) {
-		if _, err := s.db.ExecContext(ctx, `INSERT INTO trel_character_x_item(fi_character,fi_item,dl_amount) VALUES(?,?,0)`, to, slot.item); err != nil {
-			return err
+	leader := func(p transferParty) int {
+		if from.kind == restGroup && p.kind == restGroup && len(p.people) > 1 {
+			for _, m := range p.people {
+				if m.kind == restCharacter && m.id == p.owner {
+					return p.owner
+				}
+			}
 		}
-	} else if err != nil {
-		return err
+		return 0
 	}
-	whole, fraction = transferChange(whole, fraction, slot.amount)
-	if whole <= 0 && fraction <= 0 {
-		_, err = s.db.ExecContext(ctx, `DELETE FROM trel_character_x_item WHERE fi_character=? AND fi_item=?`, to, slot.item)
-	} else {
-		_, err = s.db.ExecContext(ctx, `UPDATE trel_character_x_item SET dl_amount=?,dn_fraction=? WHERE fi_character=? AND fi_item=?`, whole, fraction, to, slot.item)
+	a, b := leader(from), leader(to)
+	if len(from.people)*len(to.people) > 100 {
+		reduce := func(list []restMember, id int) []restMember {
+			if id > 0 {
+				return []restMember{{kind: restCharacter, id: id, amount: 1}}
+			}
+			if len(list) <= 10 {
+				return list
+			}
+			out := make([]restMember, 10)
+			for i := range out {
+				out[i] = list[s.random.IntN(len(list))]
+			}
+			return out
+		}
+		switch {
+		case a > 0 && len(to.people) <= 100:
+			from.people = reduce(from.people, a)
+		case b > 0 && len(from.people) <= 100:
+			to.people = reduce(to.people, b)
+		default:
+			from.people, to.people = reduce(from.people, a), reduce(to.people, b)
+		}
+		return s.transferDislike(ctx, from, to)
 	}
-	return err
+	var n, m int
+	for _, p := range from.people {
+		n += p.amount
+	}
+	for _, p := range to.people {
+		m += p.amount
+	}
+	var sums [2][2]float64
+	for _, p := range from.people {
+		for _, q := range to.people {
+			if p.kind == q.kind && p.id == q.id {
+				m = max(1, m-1)
+				continue
+			}
+			var d float64
+			switch {
+			case p.kind == restCharacter && q.kind == restCharacter:
+				d = s.dislikeCharacter(ctx, p.id, q.id)
+			case p.kind == restCharacter:
+				d = s.dislikeCharacterSoldier(ctx, p.id, q.id)
+			case q.kind == restCharacter:
+				d = s.dislikeSoldierCharacter(ctx, p.id, q.id)
+			default:
+				x, ok := s.dislikeSoldier(ctx, p.id)
+				if !ok {
+					continue
+				}
+				y, ok := s.dislikeSoldier(ctx, q.id)
+				if !ok {
+					continue
+				}
+				if x.home > 0 && x.home == y.home {
+					d -= 2
+				}
+				if x.race > 0 && y.race > 0 {
+					d += .8 * s.dislikeRace(ctx, x.race, y.race)
+				}
+				if x.people <= 0 {
+					x.people = s.soldierUnitPeople(ctx, p.id)
+				}
+				if y.people <= 0 {
+					y.people = s.soldierUnitPeople(ctx, q.id)
+				}
+				if x.people > 0 && y.people > 0 {
+					d += .5 * s.dislikePeople(ctx, x.people, y.people)
+				}
+				d = calcDislike(d)
+			}
+			i, j := 0, 0
+			if p.kind == restCharacter && p.id == a {
+				i = 1
+			}
+			if q.kind == restCharacter && q.id == b {
+				j = 1
+			}
+			sums[i][j] += d * float64(p.amount) * float64(q.amount)
+		}
+	}
+	weights := func(count, id int) [2]float64 {
+		if id == 0 {
+			return [2]float64{1 / float64(max(1, count)), 0}
+		}
+		w := min(1, .3+1/float64(count))
+		return [2]float64{(1 - w) / float64(max(1, count-1)), w}
+	}
+	x, y := weights(n, a), weights(m, b)
+	return sums[1][1]*x[1]*y[1] + sums[1][0]*x[1]*y[0] + sums[0][1]*x[0]*y[1] + sums[0][0]*x[0]*y[0]
 }
 
 // Change_Item_Amount (mstd_item_and_possession_list): Fix and Frac.

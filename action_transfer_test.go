@@ -119,10 +119,61 @@ func TestActionTransferLimits(t *testing.T) {
 	}
 }
 
+func TestActionTransferStores(t *testing.T) {
+	s := transferSimulation(t, `INSERT INTO trel_group_x_item(fi_group,fi_item,dl_amount,dn_item_condition) VALUES(31,7,1,.2);`)
+	for i, line := range []string{`'c#21','g#Watch',0,-.5,'dagger'`, `'g#Watch','g#Scouts',0,1,'dagger'`, `'g#Scouts','c#22',0,-1,'dagger'`} {
+		r, err := s.executeAction(t.Context(), executionOrder{code: "TRIT", position: 11, line: `myr_TRansfer_ITem(` + line + `)`})
+		if err != nil || r.status != 7 {
+			t.Fatalf("%s: %+v %v", line, r, err)
+		}
+		if i == 1 {
+			checkValue(t, s.db, `SELECT printf('%g:%g',dl_amount,dn_item_condition) FROM trel_group_x_item WHERE fi_group=32`, "1:0.6")
+		}
+	}
+	checkValue(t, s.db, `SELECT group_concat(printf('%d:%g:%g',fi_group,dl_amount,dn_item_condition)) FROM trel_group_x_item`, "31:2:0.6")
+	checkValue(t, s.db, `SELECT group_concat(printf('%d:%g:%g',fi_character,dl_amount,dn_item_condition) ORDER BY fi_character) FROM trel_character_x_item WHERE fi_item=7`, "21:1:0.8,22:1:1")
+	// The group caps everyone at the least time available, then the
+	// subgroup pays its own five-minute search, including soldiers.
+	checkValue(t, s.db, `SELECT group_concat(printf('%.6f',dn_time_left) ORDER BY id_character) FROM tkey_character`, "0.118056,0.118056,0.118056")
+	checkValue(t, s.db, `SELECT printf('%.6f',dn_time_left) FROM tkey_soldier_unit`, "0.118056")
+}
+
+func TestActionTransferHostileGroup(t *testing.T) {
+	// #147: the leader alone puts the receiving group's dislike over 1.
+	s := transferSimulation(t, `INSERT INTO trel_character_dislike(fi_disliking_character,fi_disliked_character,dn_amount_of_dislike) VALUES(22,21,6);`)
+	r, err := s.executeAction(t.Context(), executionOrder{code: "TRIT", position: 11, line: `myr_TRansfer_ITem('c#21','g#32',0,1,'shilling')`})
+	if err != nil || r.status != 0 {
+		t.Fatalf("%+v %v", r, err)
+	}
+	checkValue(t, s.db, `SELECT count(*) FROM trel_group_x_item`, "0")
+	checkValue(t, s.db, `SELECT printf('%g:%.6f',dl_amount+dn_fraction,dn_time_left) FROM trel_character_x_item JOIN tkey_character ON id_character=fi_character WHERE fi_character=21 AND fi_item=1`, "10.5:0.121528")
+}
+
+func TestActionDestroy(t *testing.T) {
+	s := transferSimulation(t, `UPDATE tkey_item SET fi_broken_item=9 WHERE id_item=7;
+ UPDATE tkey_item SET db_destructible=0,db_degradable=0,dn_break_chance=0 WHERE id_item=1;
+ INSERT INTO trel_group_x_item(fi_group,fi_item,dl_amount,dn_fraction) VALUES(31,7,2,.25);
+ INSERT INTO tkey_text(id_text,dm_text) VALUES(8651,'<#2>:'),(8654,'Destroyed: <#2>'),(8656,'Protected: <#2>'),(8658,'Missing: <#2>');`)
+	for _, tc := range []struct {
+		args   string
+		status int
+	}{{`'c#21',1,'shilling'`, 2}, {`'c#21',1,'dagger',1,'ruby',1,'shilling'`, 6}, {`'g#31',-1,'dagger'`, 7}} {
+		r, err := s.executeAction(t.Context(), executionOrder{code: "DITM", position: 11, line: `myr_Destroy_ITeM(` + tc.args + `)`})
+		if err != nil || r.status != tc.status {
+			t.Fatalf("%s: %+v %v", tc.args, r, err)
+		}
+		if r.status == 6 && !strings.Contains(reportText(t, s, r.report), "Destroyed: 1 dagger\nProtected: shillings\nMissing: rubies") {
+			t.Fatal(reportText(t, s, r.report))
+		}
+	}
+	// #146: one removed, three replacements, no time charged.
+	checkValue(t, s.db, transferItemsQuery, "21:1:10.5 21:7:2 21:9:3 22:9:1")
+	checkValue(t, s.db, `SELECT printf('%d:%g:%g',fi_item,dl_amount+dn_fraction,dn_item_condition) FROM trel_group_x_item`, "9:2.25:1")
+	checkValue(t, s.db, `SELECT printf('%g:%g',dn_item_condition,dn_time_left) FROM trel_character_x_item JOIN tkey_character ON id_character=fi_character WHERE fi_item=7`, "0.8:0.125")
+}
+
 func TestActionTransferRejected(t *testing.T) {
 	tests := []struct{ name, line string }{
-		{"group giver", `'g#Watch','c#22',0,1,'shilling'`},
-		{"group receiver", `'c#21','g#Scouts',0,1,'shilling'`},
 		{"other position", `'c#21','c#25',0,1,'shilling'`},
 		{"unknown item", `'c#21','c#22',0,1,'emerald'`},
 		{"duplicate item", `'c#21','c#22',0,1,'shilling',2,'shilling'`},

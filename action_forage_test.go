@@ -88,6 +88,53 @@ func TestActionForageGroup(t *testing.T) {
 		"Watch hunted almost succesful for one day: nearly 2 days on 13th of Frost 500. Game was shy.")
 }
 
+func TestActionForageSoldiers(t *testing.T) {
+	const skilled = `INSERT INTO trel_soldier_type_x_skill(fi_soldier_type,fi_skill,dn_level_factor) VALUES(6,13,2);`
+	for _, tt := range []struct {
+		name, setup, food, fertility string
+		status                       int
+	}{
+		// Five soldiers in the subgroup count as five people but contribute
+		// 6 × 2 × sqrt(.25) × .5 = 3 just once (#132, #142).
+		{"skilled", skilled, "8.95", "0.998210", 7},
+		{"untrained", "", "2.49", "0.999502", 6},
+		// Intelligence reduced to 1/6 gives a mental handicap factor of 1/4.
+		{"impaired", skilled + `INSERT INTO tfix_ailment(id_ailment,dn_intelligence_factor) VALUES(1,1.0/6);
+ INSERT INTO trel_soldier_unit_x_ailment(fi_soldier_unit,fi_ailment) VALUES(51,1);`, "4.11", "0.999178", 6},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			s := forageSimulation(t, `UPDATE tkey_soldier_unit SET dn_time_left=.5,dn_experience_level=6,dn_freshness=.25,dn_unwounded=.5;`+tt.setup)
+			r, err := s.executeAction(t.Context(), executionOrder{code: "FOR", position: 11, line: `myr_FORage('g#Watch',1)`})
+			if err != nil || r.status != tt.status {
+				t.Fatalf("result: %+v %v", r, err)
+			}
+			checkValue(t, s.db, `SELECT printf('%g',dl_amount+dn_fraction) FROM trel_group_x_item WHERE fi_group=31 AND fi_item=2`, tt.food)
+			checkValue(t, s.db, `SELECT count(*) FROM trel_character_x_item`, "0")
+			checkValue(t, s.db, `SELECT printf('%.6f',dn_fertility) FROM tkey_area`, tt.fertility)
+			checkValue(t, s.db, forageExperienceQuery, "21:400.038711:2.000097 22:0.077422:0.000000 23:0.077422:0.000000")
+			checkValue(t, s.db, `SELECT group_concat(dn_time_left ORDER BY id_character) FROM tkey_character`, "-0.875,0.0,0.0")
+			checkValue(t, s.db, `SELECT printf('%g:%g:%g:%g',dn_time_left,dd_experience_points,dn_experience_level,dn_freshness) FROM tkey_soldier_unit`, "-0.5:0:6:0.25")
+		})
+	}
+}
+
+func TestActionForageSoldierBreaksTie(t *testing.T) {
+	s := forageSimulation(t, `UPDATE tkey_soldier_unit SET dl_amount=1,dn_time_left=.5;
+ UPDATE tkey_character SET dn_loyalty=.1 WHERE id_character IN (22,23);
+ INSERT INTO tkey_text(id_text,dm_text,dm_text_german) VALUES(323,'<#1> fears danger','<#1> fürchtet Gefahr');`)
+	r, err := s.executeAction(t.Context(), executionOrder{code: "FOR", position: 11, line: `myr_FORage('g#Watch',1)`})
+	if err != nil || r.status != 6 {
+		t.Fatalf("result: %+v %v", r, err)
+	}
+	// Exactly half agree: the leader and the soldier. Yield uses two hunters
+	// but all four count for skill and XP, even the refusers (#142).
+	checkValue(t, s.db, `SELECT printf('%g',dl_amount+dn_fraction) FROM trel_group_x_item WHERE fi_group=31 AND fi_item=2`, "1.25")
+	checkValue(t, s.db, forageExperienceQuery, "21:400.077422:2.000194 22:0.154845:0.000000 23:0.154845:0.000000")
+	checkValue(t, s.db, `SELECT dn_time_left FROM tkey_soldier_unit`, "-0.5")
+	checkValue(t, s.db, `SELECT group_concat(dn_time_left ORDER BY id_character) FROM tkey_character`, "-0.875,0.0,0.0")
+	checkValue(t, s.db, `SELECT dm_text LIKE 'North refused%South refused%Watch hunted%' FROM tdta_report WHERE id_report=1`, "1")
+}
+
 func TestActionForageVariants(t *testing.T) {
 	tests := []struct {
 		name, line, setup string
@@ -158,7 +205,7 @@ func TestActionForageRejected(t *testing.T) {
 		{"near town", `'c#21',1`, "INSERT INTO tkey_habitation(id_habitation,fi_map,fi_x_coord,fi_y_coord,fi_region,dn_size) VALUES(40,1,3,8,1,.9);",
 			2, "0.125", "D'Arcy is too close to town."},
 		{"water", `'c#21',1`, "UPDATE tkey_area SET fi_terrain_type=12;", 2, "0.125", "FOR cannot yet forage on water."},
-		{"soldiers", `'g#Watch',1`, "", 2, "0.125", "FOR cannot yet forage with soldier units."},
+		{"too many soldiers", `'g#Watch',1`, "UPDATE tkey_soldier_unit SET dl_amount=98;", 2, "0.125", "13th of Frost 500: Watch is too large."},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -168,6 +215,8 @@ func TestActionForageRejected(t *testing.T) {
 				t.Fatalf("result: %+v %v", r, err)
 			}
 			checkValue(t, s.db, `SELECT dn_time_left FROM tkey_character WHERE id_character=21`, tt.time)
+			checkValue(t, s.db, `SELECT dn_time_left FROM tkey_soldier_unit`, "1")
+			checkValue(t, s.db, `SELECT count(*) FROM trel_group_x_item`, "0")
 			checkValue(t, s.db, `SELECT count(*) FROM trel_character_x_item`, "0")
 			checkValue(t, s.db, `SELECT dn_fertility FROM tkey_area`, "1")
 			checkValue(t, s.db, `SELECT dm_text FROM tdta_report WHERE fi_report_type<>0`, tt.text)

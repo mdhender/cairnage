@@ -19,11 +19,13 @@ import (
 
 // The approved Batch 1 plan for Game 10: release scenario characters 93007,
 // 93012 and 93018 and keep 93032 as the independent lord of estate 92113
-// with its two garrison units.
+// with its two garrison units. His travel group moves from map 1 to the
+// estate's area (#174).
 var game10 = cairnage.CleanPlan{
 	Game:      10,
 	Release:   []int{93007, 93012, 93018, 93032},
 	KeepUnits: []int{92126, 92127},
+	Relocate:  []cairnage.GroupArea{{Group: 93008, Map: 10, X: 22, Y: 15}},
 }
 
 func main() {

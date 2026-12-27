@@ -26,6 +26,13 @@ type CleanPlan struct {
 	Release []int
 	// KeepUnits names soldier units that stay with a released owner.
 	KeepUnits []int
+	// Relocate moves surviving top-level groups to an area.
+	Relocate []GroupArea
+}
+
+// GroupArea places a group in an area of a map.
+type GroupArea struct {
+	Group, Map, X, Y int
 }
 
 // CleanReport counts the changes CleanWorld made.
@@ -220,6 +227,18 @@ func (c *cleaner) run(ctx context.Context, plan CleanPlan) error {
 		return err
 	}
 
+	// Members follow their group, as when a group travels.
+	for _, g := range plan.Relocate {
+		n, err := c.exec(ctx, `UPDATE tkey_group SET fi_map=?2,fi_x_coord=?3,fi_y_coord=?4 WHERE id_group=?1
+		 AND fi_parent_group=0 AND fi_habitation=0 AND fi_building=0 AND fi_dungeon=0
+		 AND EXISTS (SELECT 1 FROM tkey_area WHERE fi_map=?2 AND id_x_coord=?3 AND id_y_coord=?4)`, g.Group, g.Map, g.X, g.Y)
+		if err != nil {
+			return fmt.Errorf("relocate group %d: %w", g.Group, err)
+		}
+		if n != 1 {
+			return fmt.Errorf("relocate group %d: not a surviving outdoor group or no area %d (%d, %d)", g.Group, g.Map, g.X, g.Y)
+		}
+	}
 	if _, err := c.exec(ctx, `UPDATE tkey_Mystic_Realms_game SET dm_global_message=NULL,dm_global_message_german=NULL WHERE id_game=?1;
 	 UPDATE tkey_stp_conf_game SET dm_global_message=NULL,dm_global_message_german=NULL WHERE id_game=?1`, c.s.game); err != nil {
 		return err

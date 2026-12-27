@@ -140,7 +140,7 @@ CGO_ENABLED=0 go run ./cmd/clean -source cairnage.db -out games/perditia/start.d
   Shared texts, prototype deeds and scenario rumors stay, though removed characters had committed or known them.
 - Scenario characters 93007, 93012 and 93018 become independent residents.
   Character 93032 stays as the independent lord of estate 92113 with its two garrison units.
-  His travel group is on map 1, outside Perditia ([#174](https://github.com/mdhender/cairnage/issues/174)).
+  His travel group moves from map 1 to the estate's area, (22, 15) on Perditia ([#174](https://github.com/mdhender/cairnage/issues/174)).
 - Survivors in removed groups move to the group's location through `Remove_Character_From_Group`.
   The four settlement buildings that removed characters owned lose their owner.
 - It clears mail, reports, setup submissions and download history, scratch tables and run logs in 67 tables.

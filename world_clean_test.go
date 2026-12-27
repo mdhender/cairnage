@@ -51,7 +51,8 @@ func TestCleanWorld(t *testing.T) {
 	if _, err := os.Stat(out); !os.IsNotExist(err) {
 		t.Fatalf("failed run left %s: %v", out, err)
 	}
-	r, err := CleanWorld(t.Context(), source, out, CleanPlan{Game: 7, Release: []int{23}, KeepUnits: []int{51}})
+	r, err := CleanWorld(t.Context(), source, out, CleanPlan{Game: 7, Release: []int{23}, KeepUnits: []int{51},
+		Relocate: []GroupArea{{Group: 33, Map: 1, X: 3, Y: 8}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,6 +71,7 @@ func TestCleanWorld(t *testing.T) {
 	checkValue(t, db, `SELECT printf('%d/%d/%d/%d/%d/%d/%d',fi_controlling_character,fi_current_usage,fi_group,fi_soul_in_group,fi_body_map,fi_body_x_coord,fi_body_y_coord)
 	 FROM tkey_character WHERE id_character=23`, "0/1/0/0/1/3/8")
 	checkValue(t, db, `SELECT group_concat(id_group) FROM tkey_group WHERE id_group>0`, "33")
+	checkValue(t, db, `SELECT printf('%d/%d/%d/%d',fi_map,fi_x_coord,fi_y_coord,cf_physical_game) FROM tkey_group WHERE id_group=33`, "1/3/8/7")
 	checkValue(t, db, `SELECT group_concat(id_soldier_unit) FROM tkey_soldier_unit`, "51")
 	checkValue(t, db, `SELECT fi_personal_possession FROM tkey_building WHERE id_building=61`, "0")
 	checkValue(t, db, `SELECT group_concat(id_text) FROM tkey_text WHERE id_text BETWEEN 901 AND 903`, "902,903")

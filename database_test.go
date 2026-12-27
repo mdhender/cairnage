@@ -4,6 +4,7 @@
 package cairnage_test
 
 import (
+	"database/sql"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -117,6 +118,41 @@ func TestGameSchema(t *testing.T) {
 	check(`SELECT group_concat(fi_character) FROM tdta_train`, "32")
 	check(`PRAGMA integrity_check`, "ok")
 	check(`SELECT count(*) FROM pragma_foreign_key_check`, "0")
+}
+
+func TestHistoricalSnapshot(t *testing.T) {
+	ctx := t.Context()
+	db, err := cairnage.OpenDatabase(ctx, filepath.Join(t.TempDir(), "history.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	// A missing parent must fail at commit and leave the file reusable.
+	if err := cairnage.CreateSnapshot(ctx, db, func(tx *sql.Tx) error {
+		_, err := tx.Exec(`INSERT INTO tdta_attachment(fi_message) VALUES (7)`)
+		return err
+	}); err == nil || !strings.Contains(err.Error(), "FOREIGN KEY") {
+		t.Fatalf("expected missing message to abort snapshot: %v", err)
+	}
+	if err := cairnage.CreateSnapshot(ctx, db, func(tx *sql.Tx) error {
+		_, err := tx.Exec(`INSERT INTO tdta_attachment(fi_message) VALUES (7);
+			INSERT INTO tdta_message(id_message) VALUES (7);
+			INSERT INTO tkey_region(id_region,fi_current_ruler,db_wilderness) VALUES (42,0,0)`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE tkey_region SET ds_region_name='Old' WHERE id_region=42`); err != nil {
+		t.Fatal(err)
+	}
+	for _, stmt := range []string{
+		`INSERT INTO tkey_region(id_region,fi_current_ruler,db_wilderness) VALUES (43,0,0)`,
+		`UPDATE tkey_region SET fi_current_ruler=0 WHERE id_region=42`,
+	} {
+		if _, err := db.Exec(stmt); err == nil || !strings.Contains(err.Error(), "CK tkey_region") {
+			t.Fatalf("%s: expected region check, got %v", stmt, err)
+		}
+	}
 }
 
 func TestSchemaCreationConflict(t *testing.T) {

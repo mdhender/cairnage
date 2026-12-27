@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/url"
 	"path/filepath"
+	"strings"
 
 	_ "modernc.org/sqlite"
 )
@@ -40,6 +41,17 @@ func OpenDatabase(ctx context.Context, path string) (*sql.DB, error) {
 // CreateSchema installs the empty game model atomically. It does not replace
 // existing tables, migrate data or invent lookup rows for legacy zero IDs.
 func CreateSchema(ctx context.Context, db *sql.DB) error {
+	return CreateSnapshot(ctx, db, nil)
+}
+
+// CreateSnapshot loads historical rows between table and trigger creation.
+// The load runs with deferred foreign keys, so cycles need no dummy records.
+// Returning an error rolls back both data and schema.
+func CreateSnapshot(ctx context.Context, db *sql.DB, load func(*sql.Tx) error) error {
+	boundary := strings.Index(schema, "-- Snapshot boundary:")
+	if boundary < 0 {
+		return fmt.Errorf("missing schema snapshot boundary")
+	}
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -52,8 +64,19 @@ func CreateSchema(ctx context.Context, db *sql.DB) error {
 	if !enabled {
 		return fmt.Errorf("creating game schema requires SQLite foreign keys")
 	}
-	if _, err := tx.ExecContext(ctx, schema); err != nil {
+	if _, err := tx.ExecContext(ctx, schema[:boundary]); err != nil {
 		return fmt.Errorf("create game schema: %w", err)
+	}
+	if load != nil {
+		if _, err := tx.ExecContext(ctx, "PRAGMA defer_foreign_keys=ON"); err != nil {
+			return err
+		}
+		if err := load(tx); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, schema[boundary:]); err != nil {
+		return fmt.Errorf("install game triggers: %w", err)
 	}
 	return tx.Commit()
 }

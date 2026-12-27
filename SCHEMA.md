@@ -30,6 +30,8 @@ The [GAE inventory](https://github.com/mdhender/gae/tree/4591ed668f34bc0d2d5918a
 
 The model includes 544 SQL Server checks and 79 foreign keys: 27 enforced Jet relationships, 45 enabled world keys, six mail keys and the inferred building-origin key. Disabled native keys stay disabled. `PRAGMA foreign_key_check` does not check relationships implemented only by triggers.
 
+`cairnage.CreateSnapshot` loads historical data after creating tables and before installing triggers, with foreign keys deferred until commit. Three checks use `BEFORE INSERT` and `BEFORE UPDATE OF` triggers because [37 historical rows](https://github.com/mdhender/cairnage/issues/5) violate them. This preserves those rows while enforcing the predicates on new rows and writes to the checked columns. The other 541 checks apply during import too.
+
 The 707 world triggers contribute 3,239 steps. SQLite splits update checks by `UPDATE OF` guard, including the [spell priority guards](https://github.com/mdhender/cairnage/issues/4). Rejections roll back the transaction with the source error number and step. SQLite pairs old and new values per row; [bulk operations and sibling trigger order](https://github.com/mdhender/cairnage/issues/2) may differ from SQL Server. Two additional triggers maintain setup timestamps.
 
 ## Regeneration and verification
@@ -37,3 +39,20 @@ The 707 world triggers contribute 3,239 steps. SQLite splits update checks by `U
 Go embeds the checked-in SQL. Builds and tests require neither Python nor the legacy archives. `CGO_ENABLED=0 go test ./...` exercises fresh files, constraint failures, trigger effects, rollback and integrity checks.
 
 From the repository root, `python3 tools/schema.py ../gae/reference/schemas > schema.sql` regenerates the SQL with Python 3.10+ and SQLite 3.37+. The generator checks field counts and update guards and prepares insert, update and delete statements for every table before emitting the schema.
+
+## Rebuild the private snapshot
+
+The importer requires the original ZIPs under `../channing`, the inventory above in `../gae`, MDB Tools (`mdb-count` and `mdb-export`) and the [Shadowcairn backup reader](https://github.com/mdhender/shadowcairn/tree/c191caca05230d6919bbeea7bd8f5e5bc6e741fa/legacy/bakdump). Run from this repository with a new output filename:
+
+```sh
+CGO_ENABLED=0 go -C ../shadowcairn build -o "$PWD/.amp/in/bakdump" ./legacy/bakdump
+CGO_ENABLED=0 go run ./cmd/migrate -bakdump .amp/in/bakdump cairnage.db > migration.log
+```
+
+The command checks the eight archive member hashes, stages private exports and creates one owner-only SQLite file. It refuses to replace a file. Keep the snapshot private: it includes mail, setup data and scratch records. Use a disposable copy for engine tests. Never deliver messages from this snapshot.
+
+The expected total is 802,038 rows: 780,938 world, 8,547 mail, 5,006 engine, 211 SeaJay, 587 setup front end, 526 pictures and sources, 6,207 setup and 16 website news. Counts refer to decoded records, not SQL Server's cached `sysindexes.rowcnt`. The reader does not replay transaction logs. These archives span different dates and do not represent a synchronized live turn.
+
+- The importer trims trailing spaces from 61 order-parameter codes so all 311 rows match order definitions. The missing building origin uses [scenario ID 1](https://github.com/mdhender/cairnage/issues/3) for all 20,948 buildings. This is an assumption about their source, not evidence of individual ownership.
+- The migration log lists each table's count, SQLite integrity and foreign-key results, and a separate audit of 807 world insert checks. The baseline contains [660 NULL references](https://github.com/mdhender/cairnage/issues/7) that would fail those checks on a new insert. All non-NULL keys in that audit resolve.
+- [SeaJay has no live accounts or positions](https://github.com/mdhender/cairnage/issues/6). The setup records cannot substitute for them. The original engine deletes queued orders for missing positions, so use synthetic players and positions before testing orders.

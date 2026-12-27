@@ -3460,8 +3460,7 @@ CREATE TABLE tkey_group (
     CHECK ([dd_traverse_point] >= 0 and [dd_traverse_point] <= 1),
     CHECK ([dn_max_leave_behind] >= 0 and [dn_max_leave_behind] < 1),
     CHECK ([dy_half_axis] >= 1 and [dy_half_axis] <= 8),
-    CHECK ([dy_move_direction] >= 1 and [dy_move_direction] <= 8),
-    CHECK ([fi_leading_character] > 0)
+    CHECK ([dy_move_direction] >= 1 and [dy_move_direction] <= 8)
 ) STRICT;
 CREATE INDEX ix_tkey_group_0 ON tkey_group (ds_group_name);
 CREATE INDEX ix_tkey_group_1 ON tkey_group (ds_group_name_german);
@@ -4061,7 +4060,6 @@ CREATE TABLE tkey_race (
     CHECK ([di_number_of_hands] >= 0),
     CHECK ([dl_max_grouping] >= 1),
     CHECK ([dn_agility] >= 0),
-    CHECK ([dn_attack_value] > 0),
     CHECK ([dn_beauty] >= 0),
     CHECK ([dn_charisma] >= 0),
     CHECK ([dn_consistency] >= 0),
@@ -4129,8 +4127,7 @@ CREATE TABLE tkey_region (
     db_refuse_payment INT DEFAULT (0) CHECK (db_refuse_payment BETWEEN 0 AND 1),
     dl_last_payment_date INT DEFAULT (0) CHECK (dl_last_payment_date BETWEEN -2147483648 AND 2147483647),
     db_wilderness INT DEFAULT (0) CHECK (db_wilderness BETWEEN 0 AND 1),
-    PRIMARY KEY (id_region),
-    CHECK ([fi_current_ruler] > 0 or [db_wilderness] = 1)
+    PRIMARY KEY (id_region)
 ) STRICT;
 CREATE INDEX ix_tkey_region_0 ON tkey_region (fi_traditional_ruler);
 CREATE INDEX ix_tkey_region_1 ON tkey_region (fi_capital_habitation);
@@ -8947,6 +8944,32 @@ CREATE TABLE zz_monster_threats (
     threat_level REAL,
     fi_race INT CHECK (fi_race BETWEEN -2147483648 AND 2147483647)
 ) STRICT;
+
+-- Snapshot boundary: install write triggers after loading historical rows.
+
+CREATE TRIGGER check_tkey_group_INSERT BEFORE INSERT ON tkey_group BEGIN
+    SELECT RAISE(ABORT, 'CK tkey_group fi_leading_character') WHERE NOT (NEW.[fi_leading_character] > 0);
+END;
+
+CREATE TRIGGER check_tkey_group_UPDATE__fi_leading_character BEFORE UPDATE OF fi_leading_character ON tkey_group BEGIN
+    SELECT RAISE(ABORT, 'CK tkey_group fi_leading_character') WHERE NOT (NEW.[fi_leading_character] > 0);
+END;
+
+CREATE TRIGGER check_tkey_race_INSERT BEFORE INSERT ON tkey_race BEGIN
+    SELECT RAISE(ABORT, 'CK tkey_race dn_attack_value') WHERE NOT (NEW.[dn_attack_value] > 0);
+END;
+
+CREATE TRIGGER check_tkey_race_UPDATE__dn_attack_value BEFORE UPDATE OF dn_attack_value ON tkey_race BEGIN
+    SELECT RAISE(ABORT, 'CK tkey_race dn_attack_value') WHERE NOT (NEW.[dn_attack_value] > 0);
+END;
+
+CREATE TRIGGER check_tkey_region_INSERT BEFORE INSERT ON tkey_region BEGIN
+    SELECT RAISE(ABORT, 'CK tkey_region') WHERE NOT (NEW.[fi_current_ruler] > 0 or NEW.[db_wilderness] = 1);
+END;
+
+CREATE TRIGGER check_tkey_region_UPDATE__fi_current_ruler_db_wilderness BEFORE UPDATE OF fi_current_ruler,db_wilderness ON tkey_region BEGIN
+    SELECT RAISE(ABORT, 'CK tkey_region') WHERE NOT (NEW.[fi_current_ruler] > 0 or NEW.[db_wilderness] = 1);
+END;
 
 CREATE TRIGGER stamp_tkey_stp_play_account AFTER UPDATE ON tkey_stp_play_account BEGIN
     UPDATE tkey_stp_play_account SET dt_Datum_der_Aktualisierung = CURRENT_TIMESTAMP WHERE rowid = NEW.rowid AND NEW.dt_Datum_der_Aktualisierung IS OLD.dt_Datum_der_Aktualisierung;

@@ -1,6 +1,7 @@
 *~
 *.db
 *.db-*
+.cairnage-*/
 *.log
 *.swp
 .DS_Store

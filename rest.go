@@ -17,9 +17,10 @@ import (
 var durationPrefix = regexp.MustCompile(`^[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?`)
 
 type compiledLine struct {
-	code, tag, condition, forward, tail, call, en, de string
-	date, retries, repeats, runtime                   int
-	cost                                              float64
+	code, tag, condition, call, en, de string
+	forward                            []conditionPart
+	date, retries, repeats, runtime    int
+	cost, secondPassCost               float64
 }
 
 func takeTag(line string) (string, string) {
@@ -30,47 +31,33 @@ func takeTag(line string) (string, string) {
 	return strings.ToLower(label), strings.TrimSpace(rest)
 }
 
-// Compile_Line, with Set_Date and Order_Successful
-// from morg_player_expression_code:40,185. No runtime object lookup yet.
+// Compile_Line checks object syntax without looking up runtime state.
 func (s *simulation) compileLine(ctx context.Context, m *playerMove, c catalog, line string, tags map[string]int64) (compiledLine, bool, error) {
 	var o compiledLine
 	o.tag, line = takeTag(line)
 	if word, rest, ok := strings.Cut(line, " "); ok && c.matches("IF", word) {
-		end := strings.IndexByte(rest, ')')
-		if end < 0 {
+		p := conditionParser{simulation: s, catalog: c, german: m.german, input: strings.NewReplacer("“", `"`, "”", `"`).Replace(rest)}
+		_, valid := p.expression(ctx, 1)
+		then, body, ok := strings.Cut(strings.TrimSpace(p.input), " ")
+		if !valid || p.err != nil || !p.called || !ok || !c.matches("THEN", then) {
+			return o, false, p.err
+		}
+		o.condition, ok = resolveCondition(p.parts, tags)
+		if utf8.RuneCountInString(o.condition) > 255 {
 			return o, false, nil
 		}
-		then, body, ok := strings.Cut(strings.TrimSpace(rest[end+1:]), " ")
-		if !ok || !c.matches("THEN", then) {
-			return o, false, nil
+		if !ok {
+			o.forward = p.parts
 		}
-		name, args, ok := parseCall(rest[:end+1])
-		if !ok || !c.matches("ORSU", name) || !strings.EqualFold(c["ORSU"].routine, "myr_ORder_SUccessful") || len(args) < 1 || len(args) > 2 || args[0].text == "" {
-			return o, false, nil
+		// Compile_Line evaluates the whole condition twice for tags.
+		// A failed second pass refunds only one evaluation (#173).
+		o.cost = p.cost
+		if p.tagged {
+			o.cost *= 2
+			o.secondPassCost = p.cost
 		}
-		if len(args) == 2 {
-			o.tail = "," + args[1].literal()
-		}
-		target := args[0].literal()
-		o.cost = c["ORSU"].cost
-		if args[0].quoted {
-			label := strings.ToLower(strings.TrimSuffix(args[0].text, ":"))
-			if label == "" {
-				return o, false, nil
-			}
-			if id := tags[label]; id != 0 {
-				target = strconv.FormatInt(id, 10)
-			} else {
-				o.forward = label
-			}
-			o.cost += c["ORSU"].cost // evaluated again after tag substitution
-		} else if id, ok := args[0].integer(); !ok || id <= 0 {
-			return o, false, nil
-		}
-		o.condition = c["ORSU"].routine + "(" + target + o.tail + ")"
-		suffix := rest[strings.IndexByte(rest, '(') : end+1]
-		o.en = c["IF"].name + " " + c["ORSU"].name + suffix + " " + c["THEN"].name + " "
-		o.de = c["IF"].germanName + " " + c["ORSU"].germanName + suffix + " " + c["THEN"].germanName + " "
+		o.en = c["IF"].name + " " + strings.Join(p.en, " ") + " " + c["THEN"].name + " "
+		o.de = c["IF"].germanName + " " + strings.Join(p.de, " ") + " " + c["THEN"].germanName + " "
 		inner, body := takeTag(strings.TrimSpace(body))
 		if o.tag == "" {
 			o.tag = inner
@@ -210,15 +197,13 @@ func (s *simulation) compileLine(ctx context.Context, m *playerMove, c catalog, 
 		targets = append([]argument{params[0]}, params[min(4, len(params)):]...)
 	}
 	for _, target := range targets {
-		if prefix, _, ok := strings.Cut(target.text, "#"); ok && strings.TrimSpace(prefix) != "" {
-			var valid bool
-			err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM tfix_game_object WHERE id_game_object BETWEEN 1 AND 39 AND (ds_input_letters=?1 OR (?2 AND ds_input_letters_german=?1)))`, strings.TrimSpace(prefix), m.german).Scan(&valid)
-			if err != nil || !valid {
-				return o, false, err
-			}
+		if valid, err := s.validObjectPrefix(ctx, target, m.german); err != nil || !valid {
+			return o, false, err
 		}
 	}
-	o.cost += d.cost * float64(o.repeats+1)
+	actionCost := d.cost * float64(o.repeats+1)
+	o.cost += actionCost
+	o.secondPassCost += actionCost
 	literals := make([]string, len(args))
 	for i, a := range args {
 		literals[i] = a.literal()
@@ -228,4 +213,14 @@ func (s *simulation) compileLine(ctx context.Context, m *playerMove, c catalog, 
 	o.en += d.name + suffix
 	o.de += d.germanName + suffix
 	return o, true, nil
+}
+
+func (s *simulation) validObjectPrefix(ctx context.Context, target argument, german bool) (bool, error) {
+	prefix, _, ok := strings.Cut(target.text, "#")
+	if !ok || strings.TrimSpace(prefix) == "" {
+		return true, nil
+	}
+	var valid bool
+	err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM tfix_game_object WHERE id_game_object BETWEEN 1 AND 39 AND (ds_input_letters=?1 OR (?2 AND ds_input_letters_german=?1)))`, strings.TrimSpace(prefix), german).Scan(&valid)
+	return valid, err
 }

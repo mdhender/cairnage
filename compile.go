@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 type dayStage int
@@ -86,6 +87,9 @@ func supportedCodes() string {
 	for code := range playerActions {
 		codes = append(codes, strconv.Quote(code))
 	}
+	for code := range conditionCalls {
+		codes = append(codes, strconv.Quote(code))
+	}
 	return "[" + strings.Join(codes, ",") + "]"
 }
 
@@ -101,7 +105,7 @@ func (s *simulation) compileMoves(ctx context.Context, inbox, backup string) err
 	}
 	rows, err := s.db.QueryContext(ctx, `SELECT id_order_code,coalesce(id_order_code_german,''),ds_order_name,ds_order_name_german,
 		coalesce(ds_basic_routine,''),dd_line_cost,db_date_parameter,db_retry_parameter,db_repeat_parameter,db_executor_parameter
-		FROM tfix_order WHERE id_order_code IN ('BMYS','EMYS','IF','THEN','ORSU','SD') OR id_order_code IN (SELECT value FROM json_each(?))`, supportedCodes())
+		FROM tfix_order WHERE id_order_code IN ('BMYS','EMYS','IF','THEN','NOT','AND','OR','XOR','SD') OR id_order_code IN (SELECT value FROM json_each(?))`, supportedCodes())
 	if err != nil {
 		return err
 	}
@@ -198,10 +202,10 @@ func (d orderDefinition) index(line string) int {
 }
 
 type pendingTag struct {
-	id          int64
-	line        int
-	label, tail string
-	cost        float64
+	id    int64
+	line  int
+	parts []conditionPart
+	cost  float64
 }
 
 // Compile_Line and Compile_Line_2nd_Pass. Tag IDs are scoped to this one
@@ -266,7 +270,7 @@ func (s *simulation) compileOrders(ctx context.Context, m playerMove, c catalog)
 			dd_line_cost,db_default_urgency,di_first_runtime_param_index,db_compile_on_2nd_pass,dl_compilation_report_line_number,
 			ds_presentation_line,ds_presentation_line_german,fi_execution_report,fi_order_execution_status,fi_simulation_process,fi_executing_game_object_type)
 			VALUES(?,?,?,?,?,?,nullif(?,''),?,?,?,?,?,?,?,?,0,0,0,0)`, s.game, m.position, o.code, o.date, o.retries, o.repeats, o.condition, o.call,
-			o.cost, m.urgent, o.runtime, o.forward != "", n, o.en, o.de)
+			o.cost, m.urgent, o.runtime, o.forward != nil, n, o.en, o.de)
 		if err != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()
@@ -283,8 +287,8 @@ func (s *simulation) compileOrders(ctx context.Context, m playerMove, c catalog)
 		total += o.cost
 		fmt.Fprintf(&en, "%d %s OK", n, o.en)
 		fmt.Fprintf(&de, "%d %s OK", n, o.de)
-		if o.forward != "" {
-			pending = append(pending, pendingTag{id, n, o.forward, o.tail, o.cost})
+		if o.forward != nil {
+			pending = append(pending, pendingTag{id, n, o.forward, o.secondPassCost})
 			en.WriteString(" waiting for 2nd pass")
 			de.WriteString(" warte auf 2. Durchlauf")
 		}
@@ -300,8 +304,7 @@ func (s *simulation) compileOrders(ctx context.Context, m playerMove, c catalog)
 		de.WriteByte('\n')
 	}
 	for _, p := range pending {
-		if target := tags[p.label]; target != 0 {
-			condition := c["ORSU"].routine + "(" + strconv.FormatInt(target, 10) + p.tail + ")"
+		if condition, ok := resolveCondition(p.parts, tags); ok && utf8.RuneCountInString(condition) <= 255 {
 			if _, err := s.db.ExecContext(ctx, `UPDATE tdta_order_to_be_executed SET ds_condition_line=?,db_compile_on_2nd_pass=0 WHERE id_order_to_be_executed=?`, condition, p.id); err != nil {
 				return err
 			}

@@ -234,13 +234,18 @@ func (s *simulation) enterBuilding(ctx context.Context, o executionOrder, r *ord
 // Game_Position_Of and Owner_Of (mstd_game_object:3267,3500) prefer
 // personal possession, then title, then the local ruler. Under_Siege is
 // an empty function. Military alliances use the owners, not controllers.
-func (s *simulation) buildingAccess(ctx context.Context, position int, actor gameObject, id int) (bool, error) {
+func (s *simulation) buildingOwner(ctx context.Context, id int) (int, error) {
 	var owner int
 	err := s.db.QueryRowContext(ctx, `SELECT coalesce(nullif(b.fi_personal_possession,0),t.fi_title_holder,0)
  FROM tkey_building b LEFT JOIN tkey_habitation h ON h.id_habitation=b.fi_habitation AND b.fi_habitation>0
  LEFT JOIN tkey_estate e ON e.id_estate=b.fi_estate AND b.fi_estate>0
  LEFT JOIN tkey_title t ON t.id_title>0 AND t.id_title=CASE WHEN b.fi_titular_possession>0 THEN b.fi_titular_possession
  WHEN b.fi_habitation>0 THEN iif(h.fi_government_type<>1,h.fi_current_ruler,0) ELSE e.fi_current_ruler END WHERE b.id_building=?`, id).Scan(&owner)
+	return owner, err
+}
+
+func (s *simulation) buildingAccess(ctx context.Context, position int, actor gameObject, id int) (bool, error) {
+	owner, err := s.buildingOwner(ctx, id)
 	if err != nil || owner == 0 {
 		return false, err
 	}

@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"strconv"
 	"strings"
 )
 
@@ -129,7 +128,7 @@ func (s *simulation) runPositions(ctx context.Context, positions []*actingPositi
 			for len(p.orders) > 0 {
 				o := p.orders[0]
 				p.orders = p.orders[1:]
-				ok, err := s.orderCondition(ctx, o.condition)
+				ok, err := s.orderCondition(ctx, o.position, o.condition)
 				if err != nil {
 					return err
 				}
@@ -152,19 +151,27 @@ func (s *simulation) runPositions(ctx context.Context, positions []*actingPositi
 
 // Evaluate_Player_Order:930 defaults syntax errors to True for conditions.
 // Errors inside myr_ORder_SUccessful itself return False instead.
-func (s *simulation) orderCondition(ctx context.Context, line string) (bool, error) {
-	const proc = "morg_player_expression_code: myr_ORder_SUccessful"
+func (s *simulation) orderCondition(ctx context.Context, position int, line string) (bool, error) {
 	switch strings.ToLower(strings.TrimSpace(line)) {
 	case "", "true", "null":
 		return true, nil
 	case "false":
 		return false, nil
 	}
-	name, args, ok := parseCall(line)
-	if !ok || !strings.EqualFold(name, "myr_ORder_SUccessful") || len(args) < 1 || len(args) > 2 {
+	p := conditionParser{simulation: s, position: position, input: strings.NewReplacer(`"`, `""`, `'`, `"`).Replace(line)}
+	value, ok := p.expression(ctx, 1)
+	if p.err != nil {
+		return false, p.err
+	}
+	if !ok || strings.TrimSpace(p.input) != "" {
 		s.record(ctx, true, "morg_order_compilation: Evaluate_Player_Order", "Unsupported or malformed order condition: "+line)
 		return true, nil
 	}
+	return value != 0, nil
+}
+
+func (s *simulation) orderSuccessful(ctx context.Context, args []argument, line string) (bool, error) {
+	const proc = "morg_player_expression_code: myr_ORder_SUccessful"
 	id, valid := args[0].integer()
 	if args[0].quoted || !valid || id <= 0 {
 		s.record(ctx, true, proc, "Illegal order reference: "+line)
@@ -179,20 +186,10 @@ func (s *simulation) orderCondition(ctx context.Context, line string) (bool, err
 		s.record(ctx, true, proc, fmt.Sprintf("Unknown order #%d given", id))
 		return false, nil
 	}
-	includeHalf := true
-	if len(args) == 2 {
-		switch value := strings.ToLower(strings.Trim(args[1].text, "'")); value {
-		case "", "true":
-		case "false":
-			includeHalf = false
-		default:
-			n, err := strconv.ParseFloat(value, 64)
-			if err != nil {
-				s.record(ctx, true, proc, "Invalid Boolean: "+line)
-				return false, nil
-			}
-			includeHalf = n != 0
-		}
+	includeHalf, valid := conditionFlag(args, 1)
+	if !valid {
+		s.record(ctx, true, proc, "Invalid Boolean: "+line)
+		return false, nil
 	}
 	return status.Int64 == 7 || includeHalf && status.Int64 == 6, nil
 }
@@ -208,7 +205,7 @@ func (s *simulation) parallelOrders(ctx context.Context, orders []executionOrder
 	areas := make(map[[3]int]*process)
 	for _, o := range orders {
 		if playerActions[o.code].routine == "" {
-			ok, err := s.orderCondition(ctx, o.condition)
+			ok, err := s.orderCondition(ctx, o.position, o.condition)
 			if err != nil {
 				return err
 			}

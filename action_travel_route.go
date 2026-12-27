@@ -280,6 +280,14 @@ func walkCoordinates(text string, defaultMap int) (int, int, int, bool) {
 	return m, x, y, m >= 0 && x >= 0 && y >= 0
 }
 
+// gi_Players_Default_Map: position, game, then the editor map 1.
+func (s *simulation) playerMap(ctx context.Context, position int) (int, error) {
+	var world int
+	err := s.db.QueryRowContext(ctx, `SELECT coalesce(nullif((SELECT fi_default_map FROM tkey_Mystic_Realms_position WHERE id_position=?1),0),
+ nullif((SELECT dy_default_map FROM tkey_Mystic_Realms_game WHERE id_game=?2),0),1)`, position, s.game).Scan(&world)
+	return world, err
+}
+
 // myr_MOVe_To's target and Knows_How_To_Move_To_Target
 // (msim_character_actions:2476) for coordinates and objects of the same
 // position. It returns the steps, or done when the order has finished.
@@ -310,10 +318,7 @@ func (s *simulation) travelTarget(ctx context.Context, o executionOrder, r *orde
 	known := false
 	switch {
 	case kind == 4 || kind == 0 && strings.Contains(name, "/"):
-		// gi_Players_Default_Map: position, game, then the editor map 1.
-		var defaultMap int
-		err := s.db.QueryRowContext(ctx, `SELECT coalesce(nullif((SELECT fi_default_map FROM tkey_Mystic_Realms_position WHERE id_position=?1),0),
- nullif((SELECT dy_default_map FROM tkey_Mystic_Realms_game WHERE id_game=?2),0),1)`, o.position, s.game).Scan(&defaultMap)
+		defaultMap, err := s.playerMap(ctx, o.position)
 		if err != nil {
 			return "", true, err
 		}

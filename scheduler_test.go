@@ -110,7 +110,7 @@ func TestSchedulerConditions(t *testing.T) {
 		"myr_order_successful(1,False)": false, "myr_order_successful(1,0)": false, "myr_order_successful(2,False)": true,
 		"myr_order_successful(3)": false, "myr_order_successful(999)": false, "myr_order_successful('2')": false,
 	} {
-		if got, err := s.orderCondition(t.Context(), line); err != nil || got != want {
+		if got, err := s.orderCondition(t.Context(), 11, line); err != nil || got != want {
 			t.Errorf("%q got %t, %v; want %t", line, got, err, want)
 		}
 	}

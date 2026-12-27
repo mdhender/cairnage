@@ -216,6 +216,9 @@ func marketMinutes(m float64) (string, string) {
 }
 
 func marketOwner(kind int) string {
+	if kind == gobBuilding {
+		return "building"
+	}
 	if kind == restGroup {
 		return "group"
 	}

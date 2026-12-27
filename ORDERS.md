@@ -1,8 +1,8 @@
 # Offline orders
 
 The February 2008 `tfix_order` catalog has 97 entries.
-Cairnage 0.23.0-alpha handles 35 actions, recognizes six control entries and strips comments.
-The other 55 entries are unavailable.
+Cairnage 0.24.0-alpha handles 35 actions, recognizes 18 control and expression entries and strips comments.
+The other 43 entries are unavailable.
 This is a limited offline rehearsal, not a general-purpose turn processor.
 
 ## Move files
@@ -62,11 +62,39 @@ Some classes normally attempt criminal work even without the illegal flag.
 
 `BMYS` and `EMYS` delimit the move.
 `SD` changes the default day with `set_date(1)`.
-`IF`, `ORSU` and `THEN` support a condition such as `if order_successful("walk") then rest("c#24")` referring to a line labeled `walk: move("c#24", "3")`.
 The first quoted non-date argument starts the runtime arguments.
 Before it, actions take optional date offset and retry count; REST, TRN, TEAC, TRWO, ODDJ, VBUI and VTAV also take a repeat count.
 Each action costs one line per scheduled execution in the recovered catalog.
 Game 10 charges 0.1 lines per syntax error.
+
+## Conditional orders
+
+The scheduler checks `IF` when the order comes up, using the results of earlier actions.
+If the condition is false, the action stays queued without spending a retry.
+The scheduler checks it again on the next eligible day, including after a restart.
+
+```text
+walk: move("c#24", "3")
+if ORSU("walk") and HAST("c#24") >= 0.25 then rest("c#24", 0.25)
+if ISFO("c#25") and not INGR("c#25", "g#31") then join_group("c#25", "g#31")
+```
+
+| Expression | Result |
+| --- | --- |
+| `ORSU("walk")` | Success or half-success of the labeled order. Add `,$NO` before `)` to require full success. Labels can point forward or backward within this move only. A forward reference does not change execution order. |
+| `HASI("c#24", 1)` | Amount of item 1 held directly by your character, group or building. A group's stores exclude members' personal items. |
+| `HAST("g#31")` | Days left for your character, group or soldier unit. A group gets the least time remaining among its members. |
+| `HASA("c#24")` | Current ableness. For groups, the original divides by group size after each member, so two fully able characters return 0.75 ([#172](https://github.com/mdhender/cairnage/issues/172)). |
+| `INGR("c#24", "g#31")` | Direct membership only. A subgroup member does not count as a direct member of its parent. |
+| `INBU("c#24", "b#7")` | Inside the building, looking through groups by default. A third argument of `$NO` requires direct entry. |
+| `INHA("c#24", "h#5")` | Inside the settlement. The third and fourth arguments independently allow looking through groups and buildings. Both default to `$YES`. |
+| `INSA("c#24", "1/3/8")` | Two distinct objects in the same map square. Use objects you control or coordinates (`map/x/y` or `x/y` on the default map). |
+| `ISFO("c#25")` | The character belongs to your position, including your main character. |
+
+`HASI`, `HAST` and `HASA` return nonnegative numbers rounded to three decimal places. A number alone passes if nonzero.
+Use `=`, `<>`, `<`, `<=`, `>` or `>=` before combining numeric tests. Comparisons bind first, then `NOT`, `AND`, `OR` and `XOR`. Parentheses override that order.
+Use literal arguments only. Nested calls inside arguments and arbitrary formulas are unsupported.
+Each test except `ORSU` costs one line. When `ORSU` refers to a label, the compiler counts the other tests twice, even retaining one charge if the label is missing ([#173](https://github.com/mdhender/cairnage/issues/173)).
 
 ## Write the next move from your report
 
@@ -174,6 +202,8 @@ Online sites, magical services, dungeon adventures, combat, robbery, quests and 
 
 ## Rehearsal and restart
 
+`go test . -run '^TestCondition' -count=1` checks live values, skipped orders, label resolution, syntax errors and a retry after reopening the database.
+
 `go test . -run '^TestOfflineTraining$' -count=1` runs four days, reopens the world and checks the teaching order, self-study experience, completion status and database integrity.
 
 `go test . -run '^TestOfflineSubgroups$' -count=1` attaches one party and dissolves another.
@@ -217,5 +247,4 @@ After the first report, a move on day 231 can delay that player's next report un
 | [Encounters](https://github.com/mdhender/cairnage/issues/82) | ARR ASS ATK BFR BRB CAPT CONV CWAR ESC FREE KIDN PLND RSC SEDC SPY STEL STRP TACT THRT |
 | [Magic, pending spell guards](https://github.com/mdhender/cairnage/issues/4) | CAIS CASP |
 | Knowledge and quests | CLRW QUQU RVKN |
-| Expressions | AND HASA HASI HAST INBU INGR INHA INSA ISFO NOT OR XOR |
 | Settings, communication and other commands | LIST REAO REOR SEND SETA SETC SETG SETP SPAC SU |

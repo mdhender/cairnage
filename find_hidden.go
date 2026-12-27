@@ -56,8 +56,8 @@ func (f *search) hiddenness(ctx context.Context, target gameObject) (float64, er
 }
 
 // Cvt_GObject_to_Person_List and Choose_Leader (mstd_game_object_list).
-// Move the leader to the front before applying the shared stealth value.
-func (f *search) hidingLeader(ctx context.Context, people []restMember, leader int) (int, error) {
+// Locate the leader or choose a temporary one for this person list.
+func (s *simulation) personListLeader(ctx context.Context, people []restMember, leader int) (int, error) {
 	for i, p := range people {
 		if p.kind == restCharacter && p.id == leader && leader > 0 {
 			return i, nil
@@ -72,8 +72,8 @@ func (f *search) hidingLeader(ctx context.Context, people []restMember, leader i
 		}
 		var imprisoned bool
 		var authority, charm float64
-		x := skillUser{supplyPerson: supplyPerson{simulation: f.simulation, id: p.id}}
-		err := f.db.QueryRowContext(ctx, `SELECT db_imprisoned,coalesce(cf_authority,0),coalesce(dn_charisma,0),coalesce(fi_current_equipment,0) FROM tkey_character WHERE id_character=?`, p.id).Scan(&imprisoned, &authority, &charm, &x.equipment)
+		x := skillUser{supplyPerson: supplyPerson{simulation: s, id: p.id}}
+		err := s.db.QueryRowContext(ctx, `SELECT db_imprisoned,coalesce(cf_authority,0),coalesce(dn_charisma,0),coalesce(fi_current_equipment,0) FROM tkey_character WHERE id_character=?`, p.id).Scan(&imprisoned, &authority, &charm, &x.equipment)
 		if err != nil {
 			return -1, err
 		}
@@ -101,7 +101,7 @@ func (f *search) hidingLeader(ctx context.Context, people []restMember, leader i
 			if min(value, score) > 0 && math.Abs(value-score) < .25 {
 				better = charm > charisma
 				if math.Abs(charm-charisma) < .25 {
-					better = f.random.Float64() < .5
+					better = s.random.Float64() < .5
 				}
 			}
 		}
@@ -119,7 +119,7 @@ func (f *search) hiddenPeople(ctx context.Context, people []restMember, leader i
 	if len(people) == 0 {
 		return 0, nil
 	}
-	index, err := f.hidingLeader(ctx, people, leader)
+	index, err := f.personListLeader(ctx, people, leader)
 	if err != nil {
 		return 0, err
 	}

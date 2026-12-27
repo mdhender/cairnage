@@ -45,6 +45,23 @@ func (s *simulation) resolveExecutor(ctx context.Context, o executionOrder) (exe
 
 // Game_Position_Of (mstd_game_object:3230) follows at most two superiors.
 func (s *simulation) restOwner(ctx context.Context, a executor) (int, error) {
+	switch a.kind {
+	case gobBuilding:
+		owner, err := s.buildingOwner(ctx, a.id)
+		if errors.Is(err, sql.ErrNoRows) {
+			return 0, nil
+		}
+		if err != nil {
+			return 0, err
+		}
+		a = executor{kind: restCharacter, id: owner}
+	case gobHabitation:
+		var owner int
+		if err := s.db.QueryRowContext(ctx, `SELECT coalesce(max(fi_title_holder),0) FROM tkey_habitation JOIN tkey_title ON fi_current_ruler=id_title WHERE id_habitation=? AND fi_government_type<>1 AND id_title>0`, a.id).Scan(&owner); err != nil {
+			return 0, err
+		}
+		a = executor{kind: restCharacter, id: owner}
+	}
 	var position int
 	err := s.db.QueryRowContext(ctx, `WITH RECURSIVE owners(id,depth) AS (
  SELECT CASE ?1 WHEN 6 THEN ?2 WHEN 12 THEN (SELECT fi_leading_character FROM tkey_group WHERE id_group=?2)

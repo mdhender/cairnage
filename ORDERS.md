@@ -1,66 +1,141 @@
 # Offline orders
 
-The February 2008 `tfix_order` catalog has 97 entries. Cairnage 0.19.0-alpha runs 18 actions, recognizes six control entries and strips comments. The other 72 entries are unavailable. This is a limited offline rehearsal, not a general-purpose turn processor.
+The February 2008 `tfix_order` catalog has 97 entries.
+Cairnage 0.20.0-alpha handles 23 actions, recognizes six control entries and strips comments.
+The other 67 entries are unavailable.
+This is a limited offline rehearsal, not a general-purpose turn processor.
 
 ## Move files
 
-Use one private `.txt` file per position in the inbox. The first line is `begin_Mys(game, position, login, account, password)` and the last is `end_Mys()`. Keep credentials, inboxes, databases and reports out of Git. The compiler reads UTF-8 or Windows-1252 and removes everything after `;` (COMM), even inside quotes.
+Use one private `.txt` file per position in the inbox.
+The first line is `begin_Mys(game, position, login, account, password)` and the last is `end_Mys()`.
+Keep credentials, inboxes, databases and reports out of Git.
+The compiler reads UTF-8 or Windows-1252 and removes everything after `;` (COMM), even inside quotes.
 
-The examples below use synthetic character IDs. Use the IDs in your own position report. A line marked `OK` compiled successfully. Look under **Orders and events** for the result. An unsupported order or option incurs the game's syntax penalty and does not enter the queue. An accepted order can still fail when the engine checks the actor or location.
+The examples below use synthetic character IDs.
+Use the IDs in your own position report.
+A line marked `OK` compiled successfully.
+Look under **Orders and events** for the result.
+An unsupported order or option incurs the game's syntax penalty and does not enter the queue.
+An accepted order can still fail when the engine checks the actor or location.
 
-| Action | Example | Effect and limits |
-| --- | --- | --- |
-| `REST` / `ruhe` | `rest("c#21", 0.5)` | Recover freshness. Accepts characters, groups and soldier units. Days default to one. The source does not deduct the requested time ([#38](https://github.com/mdhender/cairnage/issues/38)). |
-| `MOV` / `bewege` | `move("c#24", "33")` | Follow compass steps, 1 north clockwise through 8 northwest, over as many days as needed. Each day uses at most one travel day and returns unused hours. The order stays active (status 4) until arrival or a stop at the map edge, a bad step, a blocked route or a refused crossing. The optional minimum speed applies at area borders. Sightings are private and charting can be inaccurate ([#83](https://github.com/mdhender/cairnage/issues/83)). |
-| `MOVT` / `bewege_zu` | `move_to("c#24", "18/17")` | Travel in a straight line to coordinates (`x/y` or `map/x/y`) or to your own character, group or soldier unit, using the same options as `MOV`. Already there: no time is used. Settlements, buildings, dungeons, estates and other positions' objects are not supported as targets. |
-| `ENTH` / `betrete_Stadt` | `enter_habitation("g#31", "Porta")` | Enter a settlement from the surrounding area, as a character or group. A bug in the original makes every attempt fail after the location and status checks, with no time used and no movement ([#95](https://github.com/mdhender/cairnage/issues/95)). The options are accepted but have no effect. |
-| `EXIH` / `verlasse_Stadt` | `exit_habitation("g#31")` | Leave the current settlement. Same limitation as `ENTH` ([#95](https://github.com/mdhender/cairnage/issues/95), [#96](https://github.com/mdhender/cairnage/issues/96)). |
-| `CGRP` / `erschaffe_Gruppe` | `create_group("c#21", "Scouts")` | Found a group at the character's location, with a generated name if none is given. If the character stands directly there, they become its leader. The report shows a stray `<#4+ID>` ([#99](https://github.com/mdhender/cairnage/issues/99)). Explicit locations, names over 70 characters and spots away from the area center are not supported ([#103](https://github.com/mdhender/cairnage/issues/103)). |
-| `JOGR` / `trete_Gruppe_bei` | `join_group("c#21", "g#31")` | Join a group at the same place, by name or ID. A group of another position accepts you only if you are military allies or it allows transfers. The optional leader flag works only if the group has no other leader. Hidden groups, other parts of the area, fleets and spirit space are not supported ([#103](https://github.com/mdhender/cairnage/issues/103)). |
-| `LEGR` / `verlasse_Gruppe` | `leave_group("c#21")` | Leave the current group, or the named one, and stay where it is. A departing leader hands on the leadership; the last one out leaves an empty group. The original's loyalty check never runs ([#97](https://github.com/mdhender/cairnage/issues/97)). |
-| `FOR` / `sammle_Nahrung` | `forage("g#31", 1)` | A character or group outside settlements, buildings and dungeons hunts for the given days. Soldiers in the group and its direct subgroups participate. Followers may refuse. Optional flags: urgent, fields, legal game only. Yield depends on skill, fertility, timber, season and wilderness. Each hunt lowers fertility. Direct soldier orders, water, large fields and magic tools are not supported. |
-| `TRIT` / `übergebe_Gegenstand` | `transfer_item("g#31", "c#21", 0, 1, "horse")` | Transfer between your characters and groups at the same place. After the urgent flag, give amount and item pairs. A negative amount gives that fraction of the holding. The search costs five minutes. The engine checks for ten minutes per item type without deducting them ([#121](https://github.com/mdhender/cairnage/issues/121)). Loyalty can prevent a transfer. Repeated items and continuous spell effects are unsupported. |
-| `EQUP` / `ausrüste` | `equip("c#21", 0, 0, 0, 0, 0, "horse")` | Select an existing travel (0) or combat (1) set. To replace its contents, list clinch, melee, secondary melee and ranged weapons, then mount and worn items. Use 0 for empty slots. Edits persist even if there is too little time to switch. Missing sets fail ([#140](https://github.com/mdhender/cairnage/issues/140)). Magic effects are inactive. |
-| `DITM` / `zerstöre_Gegenstand` | `destroy_item("g#31", 1, "dagger")` | Destroy items carried by a character or held in group stores. Use -1 for the full stack. Protected items remain. No time is deducted. Even partial destruction can produce broken replacements for the entire stack ([#146](https://github.com/mdhender/cairnage/issues/146)). Removing active spell effects is unsupported. |
-| `CRIT` / `fertige_Gegenstand` | `craft_item("c#21", 1, "Salt", 1, 2)` | Request an amount and item, optionally followed by days and recipe variation. The original first looks up variation zero, so ordinary recipes fail even with supplies ([#138](https://github.com/mdhender/cairnage/issues/138)). Groups with soldiers, encumbrance-dependent skills and breakable magic items are unsupported. |
-| `MARK` / `Marktpreise` | `market_prices("g#31")` | Note the local market's supply and a share of its prices. Exactness grows with trading skill; low exactness can show values as 0 ([#104](https://github.com/mdhender/cairnage/issues/104)). |
-| `BUY` / `kaufe` | `buy("g#31", 10, "timber", 2)` | Buy in the local market with pairs of amount and item, each with an optional maximum price. Trading skill lowers prices. Running out of stock reads as running out of money ([#87](https://github.com/mdhender/cairnage/issues/87)). Estate food, buying from inside buildings and enchanted items are not supported. |
-| `SELL` / `verkaufe` | `sell("c#21", -1, "longsword", 5)` | Sell to the local market, with -1 for everything and an optional minimum price. Limited by storage and the merchants' cash. A completed sale reports half success ([#90](https://github.com/mdhender/cairnage/issues/90)); if the merchants run out of cash the seller gets nothing ([#89](https://github.com/mdhender/cairnage/issues/89)). Travelers cannot sell. |
-| `CHAT` / `rede_mit` | `chat("c#21", "c#24", 0)` | Talk with a character in the same settlement, building, dungeon or part of an area. Preparation days default to one; use 0 to talk the same day. With a shared language you learn the target's deeds and perhaps background, and the target's player gets a report. Locals, keywords, possibly hidden targets, characters of your own position or information alliance, and rumors or stories are not supported. |
+| Action (EN) | Action (DE)             | Example | Effect and limits |
+| ----------- | ----------------------- | ------- | ----------------- |
+| `REST`      | `ruhe`                  | `rest("c#21", 0.5)` | Recover freshness. Accepts characters, groups and soldier units. Days default to one. The source does not deduct the requested time ([#38](https://github.com/mdhender/cairnage/issues/38)). |
+| `MOV`       | `bewege`                | `move("c#24", "33")` | Follow compass steps, 1 north clockwise through 8 northwest, over as many days as needed. Each day uses at most one travel day and returns unused hours. The order stays active (status 4) until arrival or a stop at the map edge, a bad step, a blocked route or a refused crossing. The optional minimum speed applies at area borders. Sightings are private and charting can be inaccurate ([#83](https://github.com/mdhender/cairnage/issues/83)). |
+| `MOVT`      | `bewege_zu`             | `move_to("c#24", "18/17")` | Travel in a straight line to coordinates (`x/y` or `map/x/y`) or to your own character, group or soldier unit, using the same options as `MOV`. Already there: no time is used. Settlements, buildings, dungeons, estates and other positions' objects are not supported as targets. |
+| `ENTH`      | `betrete_Stadt`         | `enter_habitation("g#31", "Porta")` | Enter a settlement from the surrounding area, as a character or group. A bug in the original makes every attempt fail after the location and status checks, with no time used and no movement ([#95](https://github.com/mdhender/cairnage/issues/95)). The options are accepted but have no effect. |
+| `EXIH`      | `verlasse_Stadt`        | `exit_habitation("g#31")` | Leave the current settlement. Same limitation as `ENTH` ([#95](https://github.com/mdhender/cairnage/issues/95), [#96](https://github.com/mdhender/cairnage/issues/96)). |
+| `CGRP`      | `erschaffe_Gruppe`      | `create_group("c#21", "Scouts")` | Found a group at the character's location, with a generated name if none is given. If the character stands directly there, they become its leader. The report shows a stray `<#4+ID>` ([#99](https://github.com/mdhender/cairnage/issues/99)). Explicit locations, names over 70 characters and spots away from the area center are not supported ([#103](https://github.com/mdhender/cairnage/issues/103)). |
+| `JOGR`      | `trete_Gruppe_bei`      | `join_group("c#21", "g#31")` | Join a group at the same place, by name or ID. A group of another position accepts you only if you are military allies or it allows transfers. The optional leader flag works only if the group has no other leader. Hidden groups, other parts of the area, fleets and spirit space are not supported ([#103](https://github.com/mdhender/cairnage/issues/103)). |
+| `LEGR`      | `verlasse_Gruppe`       | `leave_group("c#21")` | Leave the current group, or the named one, and stay where it is. A departing leader hands on the leadership; the last one out leaves an empty group. The original's loyalty check never runs ([#97](https://github.com/mdhender/cairnage/issues/97)). |
+| `FOR`       | `sammle_Nahrung`        | `forage("g#31", 1)` | A character or group outside settlements, buildings and dungeons hunts for the given days. Soldiers in the group and its direct subgroups participate. Followers may refuse. Optional flags: urgent, fields, legal game only. Yield depends on skill, fertility, timber, season and wilderness. Each hunt lowers fertility. Direct soldier orders, water, large fields and magic tools are not supported. |
+| `TRIT`      | `übergebe_Gegenstand`   | `transfer_item("g#31", "c#21", 0, 1, "horse")` | Transfer between your characters and groups at the same place. After the urgent flag, give amount and item pairs. A negative amount gives that fraction of the holding. The search costs five minutes. The engine checks for ten minutes per item type without deducting them ([#121](https://github.com/mdhender/cairnage/issues/121)). Loyalty can prevent a transfer. Repeated items and continuous spell effects are unsupported. |
+| `EQUP`      | `ausrüste`              | `equip("c#21", 0, 0, 0, 0, 0, "horse")` | Select an existing travel (0) or combat (1) set. To replace its contents, list clinch, melee, secondary melee and ranged weapons, then mount and worn items. Use 0 for empty slots. Edits persist even if there is too little time to switch. Missing sets fail ([#140](https://github.com/mdhender/cairnage/issues/140)). Magic effects are inactive. |
+| `DITM`      | `zerstöre_Gegenstand`   | `destroy_item("g#31", 1, "dagger")` | Destroy items carried by a character or held in group stores. Use -1 for the full stack. Protected items remain. No time is deducted. Even partial destruction can produce broken replacements for the entire stack ([#146](https://github.com/mdhender/cairnage/issues/146)). Removing active spell effects is unsupported. |
+| `CRIT`      | `fertige_Gegenstand`    | `craft_item("c#21", 1, "Salt", 1, 2)` | Request an amount and item, optionally followed by days and recipe variation. The original first looks up variation zero, so ordinary recipes fail even with supplies ([#138](https://github.com/mdhender/cairnage/issues/138)). Groups with soldiers, encumbrance-dependent skills and breakable magic items are unsupported. |
+| `MARK`      | `Marktpreise`           | `market_prices("g#31")` | Note the local market's supply and a share of its prices. Exactness grows with trading skill; low exactness can show values as 0 ([#104](https://github.com/mdhender/cairnage/issues/104)). |
+| `BUY`       | `kaufe`                 | `buy("g#31", 10, "timber", 2)` | Buy in the local market with pairs of amount and item, each with an optional maximum price. Trading skill lowers prices. Running out of stock reads as running out of money ([#87](https://github.com/mdhender/cairnage/issues/87)). Estate food, buying from inside buildings and enchanted items are not supported. |
+| `SELL`      | `verkaufe`              | `sell("c#21", -1, "longsword", 5)` | Sell to the local market, with -1 for everything and an optional minimum price. Limited by storage and the merchants' cash. A completed sale reports half success ([#90](https://github.com/mdhender/cairnage/issues/90)); if the merchants run out of cash the seller gets nothing ([#89](https://github.com/mdhender/cairnage/issues/89)). Travelers cannot sell. |
+| `CHAT`      | `rede_mit`              | `chat("c#21", "c#24", 0)` | Talk with a character in the same settlement, building, dungeon or part of an area. Preparation days default to one; use 0 to talk the same day. You must find a hidden target first. With a shared language you learn the target's deeds and perhaps background, and the target's player gets a report. Locals, keywords, characters of your own position or information alliance, and rumors or stories are not supported. |
+| `FIND`      | `finde`                 | `find("g#31", "b#7", 0, 1, 0, 1)` | Search as a character or group for a settlement, building, dungeon, group, character or soldier unit. After preparation days (default 1), the flags allow searching inside settlements, dungeons and buildings respectively. All default to yes. This example skips dungeon interiors. A soldier executor compiles but cannot act ([#152](https://github.com/mdhender/cairnage/issues/152)). |
+| `CHRT`      | `kartografiere`         | `chart("c#21", 0)` | The original passes an empty location and rejects the order before recording sightings ([#151](https://github.com/mdhender/cairnage/issues/151)). Movement can still produce sightings. |
+| `EXAI`      | `untersuche_Gegenstand` | `examine_item("c#21", "ruby", 0)` | Examine an item carried by the character or their immediate group. Use 0 for appearance only. Omit it for details that depend on skill and time. Appraisals can be misleading and the last step can overrun the available time ([#149](https://github.com/mdhender/cairnage/issues/149), [#150](https://github.com/mdhender/cairnage/issues/150)). |
+| `EXAB`      | `untersuche_Gebäude`    | `examine_building("g#31", "b#7")` | The original fails its location check even for a visible building ([#95](https://github.com/mdhender/cairnage/issues/95)). Omitting the target inside a building also fails ([#148](https://github.com/mdhender/cairnage/issues/148)). |
+| `EXAH`      | `untersuche_Stadt`      | `examine_habitation("c#21")` | Defaults to the enclosing settlement. The same location check blocks the description and sightings ([#95](https://github.com/mdhender/cairnage/issues/95)). |
 
-`ODDJ` excludes illegal work and optional flags. Some classes normally attempt criminal work even without the illegal flag. `ATK` stays unavailable: in the original every attack ends without combat ([#107](https://github.com/mdhender/cairnage/issues/107)).
+`ODDJ` excludes illegal work and optional flags.
+Some classes normally attempt criminal work even without the illegal flag.
+`ATK` stays unavailable: in the original every attack ends without combat ([#107](https://github.com/mdhender/cairnage/issues/107)).
 
-`BMYS` and `EMYS` delimit the move. `SD` changes the default day with `set_date(1)`. `IF`, `ORSU` and `THEN` support a condition such as `if order_successful("walk") then rest("c#24")` referring to a line labeled `walk: move("c#24", "3")`. The first quoted non-date argument starts the runtime arguments. Before it, actions take optional date offset and retry count; REST and ODDJ also take a repeat count. Each action costs one line per scheduled execution in the recovered catalog. Game 10 charges 0.1 lines per syntax error.
+`BMYS` and `EMYS` delimit the move.
+`SD` changes the default day with `set_date(1)`.
+`IF`, `ORSU` and `THEN` support a condition such as `if order_successful("walk") then rest("c#24")` referring to a line labeled `walk: move("c#24", "3")`.
+The first quoted non-date argument starts the runtime arguments.
+Before it, actions take optional date offset and retry count; REST and ODDJ also take a repeat count.
+Each action costs one line per scheduled execution in the recovered catalog.
+Game 10 charges 0.1 lines per syntax error.
 
 ## Write the next move from your report
 
-Find the group's location and leader in **Your world**. Follow any parent group to the outer group. In **Party details**, `g#31 member c#21` places character 21 in group 31. A roster entry alone gives no authority to order that character. Group and character display settings are independent. Roster health and the unwounded share of a soldier unit are estimates in quarters.
+Find the group's location and leader in **Your world**.
+Follow any parent group to the outer group.
+In **Party details**, `g#31 member c#21` places character 21 in group 31.
+A roster entry alone gives no authority to order that character.
+Group and character display settings are independent.
+Roster health and the unwounded share of a soldier unit are estimates in quarters.
 
-Check `c#21 item` for personal gear and `g#31 item` for shared stores. Money lines give the value per coin and the quantity held. Look for `provisions` before deciding whether to hunt. The original rounds quantities to three significant digits and can report stacks of 1,000 or more as zero ([#104](https://github.com/mdhender/cairnage/issues/104)). Skill lines show rounded effective levels and omit forgotten skills.
+Check `c#21 item` for personal gear and `g#31 item` for shared stores.
+Money lines give the value per coin and the quantity held.
+Look for `provisions` before deciding whether to hunt.
+The original rounds quantities to three significant digits and can report stacks of 1,000 or more as zero ([#104](https://github.com/mdhender/cairnage/issues/104)).
+Skill lines show rounded effective levels and omit forgotten skills.
 
-For example, if `c#21 item #8 cloak` appears and the travel set exists, use `equip("c#21", 0, 0, 0, 0, 0, 0, "#8")` to replace that set with just the cloak. Use `0` for travel or `1` for combat, regardless of the set ID. The `(current)` marker identifies the active set. A set lists selected gear, so check that the character actually carries it. Follow with `move("g#31", "3")`. After arrival outdoors, use `forage("g#31", 1)` in the next move and check group stores again.
+For example, if `c#21 item #8 cloak` appears and the travel set exists, use `equip("c#21", 0, 0, 0, 0, 0, 0, "#8")` to replace that set with just the cloak.
+Use `0` for travel or `1` for combat, regardless of the set ID.
+The `(current)` marker identifies the active set.
+A set lists selected gear, so check that the character actually carries it.
+Follow with `move("g#31", "3")`.
+After arrival outdoors, use `forage("g#31", 1)` in the next move and check group stores again.
 
 ## Traveling as a party
 
-Use `move("g#31", "33")` to travel two areas east or `move_to("g#31", "18/17")` to head for coordinates. Give the order to the outer group, not to each member. The group must stand directly in an area. Characters, soldier units and direct subgroups travel with it. A solo character must also stand directly in an area.
+Use `move("g#31", "33")` to travel two areas east or `move_to("g#31", "18/17")` to head for coordinates.
+Give the order to the outer group, not to each member.
+The group must stand directly in an area.
+Characters, soldier units and direct subgroups travel with it.
+A solo character must also stand directly in an area.
 
-The member with the least time limits the travel day. Everyone spends the time used, and nobody ends with more than that starting limit. The slowest walker sets the pace before adjustments for party size, leadership, tactics and guides. Each group shares the weight of its members' gear and passengers separately. The original drops ordinary group stores from the load calculation ([#129](https://github.com/mdhender/cairnage/issues/129)).
+The member with the least time limits the travel day.
+Everyone spends the time used, and nobody ends with more than that starting limit.
+The slowest walker sets the pace before adjustments for party size, leadership, tactics and guides.
+Each group shares the weight of its members' gear and passengers separately.
+The original drops ordinary group stores from the load calculation ([#129](https://github.com/mdhender/cairnage/issues/129)).
 
-A rider must carry the mount selected in their travel equipment. If the horse is in group stores, use the `TRIT` and `EQUP` examples above before moving. Start outdoors for travel rehearsals because `EXIH` cannot take a buyer out of town ([#95](https://github.com/mdhender/cairnage/issues/95)). Speed also depends on terrain, weather, day or night, ableness, armor, load and scouting.
+A rider must carry the mount selected in their travel equipment.
+If the horse is in group stores, use the `TRIT` and `EQUP` examples above before moving.
+Start outdoors for travel rehearsals because `EXIH` cannot take a buyer out of town ([#95](https://github.com/mdhender/cairnage/issues/95)).
+Speed also depends on terrain, weather, day or night, ableness, armor, load and scouting.
 
-After the traveler and route, the optional arguments are minimum speed, preferred mode, enforce mode, night travel, prefer downstream, prefer left stream, use roads and pay tolls. Leave a slot empty for its default. By default the engine selects the fastest available mode and uses roads. Modes are 1 walk, 2 fly, 3 sail and 4 swim. For example, `move("g#31", "3", , 3, True)` requires sailing. `move("g#31", "33", , , , , , , False, False)` disables the road bonus and toll permission. The report can still mention the road ([#137](https://github.com/mdhender/cairnage/issues/137)).
+After the traveler and route, the optional arguments are minimum speed, preferred mode, enforce mode, night travel, prefer downstream, prefer left stream, use roads and pay tolls.
+Leave a slot empty for its default.
+By default the engine selects the fastest available mode and uses roads.
+Modes are 1 walk, 2 fly, 3 sail and 4 swim.
+For example, `move("g#31", "3", , 3, True)` requires sailing.
+`move("g#31", "33", , , , , , , False, False)` disables the road bonus and toll permission.
+The report can still mention the road ([#137](https://github.com/mdhender/cairnage/issues/137)).
 
-Routes can follow river and coastal edges. A slow crossing can stop the party at the near bank. The recovered engine records fords and toll preferences but does not require a ford, collect tolls or use special connections ([#133](https://github.com/mdhender/cairnage/issues/133)). Currents, day-only travel, separated souls, mutations, scouting or charting utensils and mounted soldiers in subgroups remain unsupported.
+Routes can follow river and coastal edges.
+A slow crossing can stop the party at the near bank.
+The recovered engine records fords and toll preferences but does not require a ford, collect tolls or use special connections ([#133](https://github.com/mdhender/cairnage/issues/133)).
+Currents, day-only travel, separated souls, mutations, scouting or charting utensils and mounted soldiers in subgroups remain unsupported.
 
-An unfinished journey continues automatically. Check the group's location in **Your world** on later days because the original leaves continuation messages in the first day's report ([#118](https://github.com/mdhender/cairnage/issues/118)).
+An unfinished journey continues automatically.
+Check the group's location in **Your world** on later days because the original leaves continuation messages in the first day's report ([#118](https://github.com/mdhender/cairnage/issues/118)).
 
 ## Rehearsal and restart
 
-`go test . -run '^TestOfflinePartyReports$' -count=1` starts two parties outdoors with equipment sets and gear. Both players use their private reports to equip and travel, then submit fresh foraging orders after restart. The test checks the resulting food stores, privacy and database integrity.
+`go test . -run '^TestOfflineDiscovery$' -count=1` starts two positions in the same settlement.
+One finds a hidden building and examines a ruby. Only that player receives the results.
+After restart the completed orders remain, but `FIND` saves no new location knowledge ([#105](https://github.com/mdhender/cairnage/issues/105)).
+`CHAT` runs its own search without looking inside other places.
+Searches and examinations do not support breakable magical tools.
 
-`go test . -run '^TestOfflineTwoPositions$' -count=1` creates a disposable world with daily turns. One player works while another walks east. The test reopens the world for new orders, checks an attempt to command the other player's character, and verifies private reports and database integrity.
+`go test . -run '^TestOfflinePartyReports$' -count=1` starts two parties outdoors with equipment sets and gear.
+Both players use their private reports to equip and travel, then submit fresh foraging orders after restart.
+The test checks the resulting food stores, privacy and database integrity.
 
-For a local run, use `go run ./cmd/simulate -source cairnage.db -game 10 -inbox .cairnage-moves -out .cairnage-turn1`. Each run requires a new output directory. Use the completed `world.db` as the next source and supply a fresh inbox. To replay a failed day, pair that cycle's `before.db` with its `moves/` instead. The simulator never delivers reports. Game 10 uses five-day move and report cycles. After the first report, a move on day 231 can delay that player's next report until day 235.
+`go test . -run '^TestOfflineTwoPositions$' -count=1` creates a disposable world with daily turns.
+One player works while another walks east.
+The test reopens the world for new orders, checks an attempt to command the other player's character, and verifies private reports and database integrity.
+
+For a local run, use `go run ./cmd/simulate -source cairnage.db -game 10 -inbox .cairnage-moves -out .cairnage-turn1`.
+Each run requires a new output directory.
+Use the completed `world.db` as the next source and supply a fresh inbox.
+To replay a failed day, pair that cycle's `before.db` with its `moves/` instead.
+The simulator never delivers reports.
+Game 10 uses five-day move and report cycles.
+After the first report, a move on day 231 can delay that player's next report until day 235.
 
 ## Unavailable catalog entries
 
@@ -70,6 +145,6 @@ For a local run, use `go run ./cmd/simulate -source cairnage.db -game 10 -inbox 
 | [Groups and units](https://github.com/mdhender/cairnage/issues/79) | ADTY APLD CALL COSO DGRP DISM HIRE RDTY SEFG SPSO SWPG TRSO |
 | [Encounters](https://github.com/mdhender/cairnage/issues/82) | ARR ASS ATK BFR BRB CAPT CONV CWAR ESC FREE KIDN PLND RSC SEDC SPY STEL STRP TACT THRT |
 | [Magic, pending spell guards](https://github.com/mdhender/cairnage/issues/4) | CAIS CASP |
-| Knowledge, quests and training | CHRT CLRW EXAB EXAH EXAI FIND QUQU RVKN TEAC TRN TRWO |
+| Knowledge, quests and training | CLRW QUQU RVKN TEAC TRN TRWO |
 | Expressions | AND HASA HASI HAST INBU INGR INHA INSA ISFO NOT OR XOR |
 | Settings, communication and other commands | LIST REAO REOR SEND SETA SETC SETG SETP SPAC SU |

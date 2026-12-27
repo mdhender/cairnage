@@ -60,6 +60,9 @@ func TestPrepareSimulationDay(t *testing.T) {
 		t.Fatalf("reseeded before backup: %d", seed)
 	}
 	retry := prepare("retry", false, 2, 9)
+	if first.dayOfMonth != 2 || retry.dayOfMonth != 1 {
+		t.Fatalf("day of month across boundary: %d then %d", first.dayOfMonth, retry.dayOfMonth)
+	}
 	if first.random.Uint64() != retry.random.Uint64() {
 		t.Fatal("reusing the seed did not reset the sequence")
 	}

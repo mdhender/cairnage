@@ -74,5 +74,14 @@ func (s *simulation) startDay(ctx context.Context) error {
 	if n > 0 {
 		s.record(ctx, false, procedure, fmt.Sprintf("Deleted %d orders for missing positions", n))
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	if err := s.recoverDay(ctx); err != nil {
+		return err
+	}
+	if err := s.subtractDuties(ctx); err != nil {
+		s.record(ctx, true, "msim_day_begin: Subtract_Time_For_Duties", err.Error())
+	}
+	return ctx.Err()
 }

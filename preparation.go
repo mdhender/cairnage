@@ -14,9 +14,9 @@ import (
 )
 
 type simulationDay struct {
-	date, month  int
-	random       *rand.Rand
-	monthWarning error
+	date, month, dayOfMonth int
+	random                  *rand.Rand
+	monthWarning            error
 }
 
 // prepareSimulationDay ports the database steps of Simulation_Cycle_Preparation
@@ -76,13 +76,13 @@ func prepareSimulationDay(ctx context.Context, db *sql.DB, game int, backup stri
 	// Numeric Get_Month (mstd_date:159) warns and returns zero on error.
 	// Day zero modulo the year belongs to the last month, not the first.
 	day.monthWarning = db.QueryRowContext(ctx, `WITH calendar AS (
-		SELECT id_month, sum(di_number_of_days) OVER (ORDER BY id_month) AS last_day,
+		SELECT id_month, di_number_of_days, sum(di_number_of_days) OVER (ORDER BY id_month) AS last_day,
 		       sum(di_number_of_days) OVER () AS year_days
 		FROM tfix_month WHERE id_month > 0
 	)
-	SELECT id_month FROM calendar, tfix_database_parameters p
+	SELECT id_month, (?1 + s.dl_scenario_starting_day - 2) % year_days + 1 - last_day + di_number_of_days FROM calendar, tfix_database_parameters p
 	JOIN tkey_Mystic_Realms_scenario s ON s.id_scenario=p.fi_scenario
-	WHERE (? + s.dl_scenario_starting_day - 2) % year_days < last_day
-	ORDER BY id_month LIMIT 1`, day.date).Scan(&day.month)
+	WHERE (?1 + s.dl_scenario_starting_day - 2) % year_days < last_day
+	ORDER BY id_month LIMIT 1`, day.date).Scan(&day.month, &day.dayOfMonth)
 	return day, nil
 }

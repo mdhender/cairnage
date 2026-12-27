@@ -16,7 +16,7 @@ Start each order at its wrapper in `morg_player_order_code.txt` under `../gae/re
 Follow it through execution, state changes and reporting.
 The source references below identify additional starting points.
 
-### 1. Move a party on foot
+### Batch 1. Move a party on foot
 
 Continue [#78](https://github.com/mdhender/cairnage/issues/78) in `action_move.go` and `action_travel.go`.
 Trace `Make_Travel_Group`, `Load_Group_Complex_Data`, `Speed_Calculation` and `Movement_Main` in `msim_movement.txt`.
@@ -34,14 +34,14 @@ Rehearse with a character-only group and a mixed group on a disposable Game 10 c
 Keep solo movement working.
 Record the known later-day report limitation [#118](https://github.com/mdhender/cairnage/issues/118) separately from movement results.
 
-### 2. Extend routes and transport
+### Batch 2. Extend routes and transport
 
 Port road travel, rivers, fords, special connections and tolls, then mounts and travel-mode selection.
 Follow `Move_to_Subarea`, `Transportation_Effect` and `Select_Travel_Modes` in `msim_movement.txt`.
 Compare the same party on and off a road, with enough and too few mounts, and at a permitted and refused crossing.
 Verify route, speed, charges and stopping location across a day boundary.
 
-### 3. Equip and supply the party
+### Batch 3. Equip and supply the party
 
 Extend `TRIT` under [#80](https://github.com/mdhender/cairnage/issues/80), starting with group stores.
 Port `EQUP`, `DITM` and `CRIT` from `msim_character_actions.txt` and `msim_organizational_actions_transfer.txt`.
@@ -49,7 +49,7 @@ Follow an item from purchase through transfer and equipment selection into trave
 Verify quantities, condition, worn items, material consumption and time on both success and refusal.
 Exercise `FOR` with soldiers so mixed parties can resupply.
 
-### 4. Give players enough information to write the next move
+### Batch 4. Give players enough information to write the next move
 
 Use `morg_player_report_generate_all.txt` and the existing private text reports.
 Include visible members, leaders, soldiers, carried and worn items, travel and combat equipment, skills, money, provisions and current location.
@@ -59,7 +59,7 @@ Respect the position's visibility settings and the source's limits on detail.
 Reopen the resulting world and submit another move without looking up IDs or balances in SQLite.
 Check that neither report exposes the other position's private holdings or credentials.
 
-### 5. Discover and examine the world
+### Batch 5. Discover and examine the world
 
 Port `FIND`, `CHRT`, `EXAI`, `EXAB` and `EXAH` from `msim_find.txt`, `msim_chart.txt` and `msim_character_actions_examine.txt`.
 Reuse movement sightings and `CHAT` discovery where the source does.
@@ -67,14 +67,14 @@ Compare a visible target with a hidden or absent one.
 Check what the player learns, what persists after restart and what a second position can see.
 Account for [#105](https://github.com/mdhender/cairnage/issues/105) when testing saved knowledge.
 
-### 6. Enter buildings and visit local services
+### Batch 6. Enter buildings and visit local services
 
 Port `ENTB`, `EXIB`, `VBUI` and `VTAV`, starting with `msim_enter_building.txt`.
 Test access, refusal, charges, time, location and information gained.
 Prepare separate outdoor and settlement starts before the rehearsal: `ENTH` and `EXIH` currently fail in the source ([#95](https://github.com/mdhender/cairnage/issues/95)).
 Do not bypass those checks or count a prepared start as a successful settlement crossing.
 
-### 7. Recruit and reorganize
+### Batch 7. Recruit and reorganize
 
 Continue [#79](https://github.com/mdhender/cairnage/issues/79) and [#103](https://github.com/mdhender/cairnage/issues/103).
 Port `HIRE` and `DISM` from the diplomatic actions, then `APLD`, `DGRP` and `SWPG` from the organizational actions.
@@ -82,21 +82,21 @@ Recruit a follower, change leaders, move a subgroup and dissolve a group.
 Verify payment, loyalty, membership, location and who can issue the next order.
 Test refusal and attempts to control another position's party.
 
-### 8. Train characters and treat wounds
+### Batch 8. Train characters and treat wounds
 
 Port `TRN` and `TEAC` from `msim_character_actions_training.txt`.
 Compare effective and ineffective instruction and verify teacher and pupil time, skill gains and completion across days.
 Port `TRWO` separately from `msim_character_actions_healing.txt`: it treats wounds.
 Check treatment costs and effects before ordinary day-end recovery runs.
 
-### 9. Let players plan conditional turns
+### Batch 9. Let players plan conditional turns
 
 Extend the compiler and scheduler beyond the existing `IF` / `ORSU` / `THEN` path.
 Follow `morg_player_expression_code.txt` and `morg_player_order_compilation.txt` for `HASI`, `HAST`, `HASA`, `INBU`, `INGR`, `INHA`, `INSA`, `ISFO`, `NOT`, `AND`, `OR` and `XOR`.
 Preserve numeric results, precedence and label resolution.
 Test a condition whose result changes after an earlier order, a skipped action, a retry after restart and malformed input.
 
-### 10. Rehearse consecutive five-day turns
+### Batch 10. Rehearse consecutive five-day turns
 
 Extend `TestOfflineTwoPositions` with a five-day scenario and repeat it through `cmd/simulate` on a prepared Game 10 copy.
 Use synthetic credentials and a fresh output directory for each run.

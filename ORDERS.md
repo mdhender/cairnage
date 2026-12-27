@@ -79,22 +79,27 @@ if ORSU("walk") and HAST("c#24") >= 0.25 then rest("c#24", 0.25)
 if ISFO("c#25") and not INGR("c#25", "g#31") then join_group("c#25", "g#31")
 ```
 
-| Expression | Result |
-| --- | --- |
-| `ORSU("walk")` | Success or half-success of the labeled order. Add `,$NO` before `)` to require full success. Labels can point forward or backward within this move only. A forward reference does not change execution order. |
-| `HASI("c#24", 1)` | Amount of item 1 held directly by your character, group or building. A group's stores exclude members' personal items. |
-| `HAST("g#31")` | Days left for your character, group or soldier unit. A group gets the least time remaining among its members. |
-| `HASA("c#24")` | Current ableness. For groups, the original divides by group size after each member, so two fully able characters return 0.75 ([#172](https://github.com/mdhender/cairnage/issues/172)). |
-| `INGR("c#24", "g#31")` | Direct membership only. A subgroup member does not count as a direct member of its parent. |
-| `INBU("c#24", "b#7")` | Inside the building, looking through groups by default. A third argument of `$NO` requires direct entry. |
-| `INHA("c#24", "h#5")` | Inside the settlement. The third and fourth arguments independently allow looking through groups and buildings. Both default to `$YES`. |
+| Expression              | Result |
+| ----------------------- | ------ |
+| `ORSU("walk")`          | Success or half-success of the labeled order. Add `,$NO` before `)` to require full success. Labels can point forward or backward within this move only. A forward reference does not change execution order. |
+| `HASI("c#24", 1)`       | Amount of item 1 held directly by your character, group or building. A group's stores exclude members' personal items. |
+| `HAST("g#31")`          | Days left for your character, group or soldier unit. A group gets the least time remaining among its members. |
+| `HASA("c#24")`          | Current ableness. For groups, the original divides by group size after each member, so two fully able characters return 0.75 ([#172](https://github.com/mdhender/cairnage/issues/172)). |
+| `INGR("c#24", "g#31")`  | Direct membership only. A subgroup member does not count as a direct member of its parent. |
+| `INBU("c#24", "b#7")`   | Inside the building, looking through groups by default. A third argument of `$NO` requires direct entry. |
+| `INHA("c#24", "h#5")`   | Inside the settlement. The third and fourth arguments independently allow looking through groups and buildings. Both default to `$YES`. |
 | `INSA("c#24", "1/3/8")` | Two distinct objects in the same map square. Use objects you control or coordinates (`map/x/y` or `x/y` on the default map). |
-| `ISFO("c#25")` | The character belongs to your position, including your main character. |
+| `ISFO("c#25")`          | The character belongs to your position, including your main character. |
 
-`HASI`, `HAST` and `HASA` return nonnegative numbers rounded to three decimal places. A number alone passes if nonzero.
-Use `=`, `<>`, `<`, `<=`, `>` or `>=` before combining numeric tests. Comparisons bind first, then `NOT`, `AND`, `OR` and `XOR`. Parentheses override that order.
-Use literal arguments only. Nested calls inside arguments and arbitrary formulas are unsupported.
-Each test except `ORSU` costs one line. When `ORSU` refers to a label, the compiler counts the other tests twice, even retaining one charge if the label is missing ([#173](https://github.com/mdhender/cairnage/issues/173)).
+`HASI`, `HAST` and `HASA` return nonnegative numbers rounded to three decimal places.
+A number alone passes if nonzero.
+Use `=`, `<>`, `<`, `<=`, `>` or `>=` before combining numeric tests.
+Comparisons bind first, then `NOT`, `AND`, `OR` and `XOR`.
+Parentheses override that order.
+Use literal arguments only.
+Nested calls inside arguments and arbitrary formulas are unsupported.
+Each test except `ORSU` costs one line.
+When `ORSU` refers to a label, the compiler counts the other tests twice, even retaining one charge if the label is missing ([#173](https://github.com/mdhender/cairnage/issues/173)).
 
 ## Write the next move from your report
 
@@ -138,15 +143,24 @@ Cairnage rejects deletion involving separated bodies left behind, people in deep
 
 ## Practice a skill
 
-Use `train("c#21", "sk#2")` for one day of self-study. After the skill, the optional arguments are teacher, days, pure training time and maximum daily fee.
-Allow more than 20 minutes per session. Other work can stretch two days of study over several calendar days.
-The default counts time spent learning. Pure mode counts experience toward the goal and also stops when the time budget runs out.
-The character can abandon ineffective study after three days. Check the completion report for experience: the original can award it and then report a time error on the next day ([#169](https://github.com/mdhender/cairnage/issues/169)).
+Use `train("c#21", "sk#2")` for one day of self-study.
+After the skill, the optional arguments are teacher, days, pure training time and maximum daily fee.
+Allow more than 20 minutes per session.
+Other work can stretch two days of study over several calendar days.
+The default counts time spent learning.
+Pure mode counts experience toward the goal and also stops when the time budget runs out.
+The character can abandon ineffective study after three days.
+Check the completion report for experience: the original can award it and then report a time error on the next day ([#169](https://github.com/mdhender/cairnage/issues/169)).
 
-Only individual characters can train or teach here. Group and soldier pupils are unsupported.
-After the subject, `teach` takes days, daily fee, class size and an optional list of accepted characters. The defaults are one day, no fee and ten places.
-`train("c#21", "sk#2", "c#24", 2)` requests that teacher. Waiting for an absent teacher costs the pupil the day.
-Even a matching teacher or guild cannot pass the original location check. A failed lesson can leave the pupil unavailable for other orders. Languages (`la#`) require a teacher and cannot be learned by self-study.
+Only individual characters can train or teach here.
+Group and soldier pupils are unsupported.
+After the subject, `teach` takes days, daily fee, class size and an optional list of accepted characters.
+The defaults are one day, no fee and ten places.
+`train("c#21", "sk#2", "c#24", 2)` requests that teacher.
+Waiting for an absent teacher costs the pupil the day.
+Even a matching teacher or guild cannot pass the original location check.
+A failed lesson can leave the pupil unavailable for other orders.
+Languages (`la#`) require a teacher and cannot be learned by self-study.
 
 ## Traveling as a party
 

@@ -79,14 +79,21 @@ def pull(db, args):
         FROM files f JOIN positions p ON p.id=f.position_id JOIN accounts a ON a.id=f.uploaded_by
         WHERE f.turn_id=? AND f.category='order' AND f.present_at_lock=1 ORDER BY p.identifier''',
                       (args.turn,)).fetchall()
-    prefix = f'perditia-turn-{args.sequence:03d}/'
+    orders = read_orders(raw, 'perditia', args.sequence, args.day, *turn[4:])
+    require(sorted((*o[:4], f'player{o[0]}@example.com') for o in orders) == rows and check_turn(db, args) == turn,
+            'Sender or locked submission mismatch')
+    write_inbox(args.directory, orders)
+
+
+def read_orders(raw, slug, sequence, day, opened, locked, deadline):
+    prefix = f'{slug}-turn-{sequence:03d}/'
     names = [prefix + 'manifest.json']
     orders = []
     with zipfile.ZipFile(io.BytesIO(raw)) as archive:
         require(sum(f.file_size for f in archive.infolist()) <= LIMIT, 'Oversized export')
         manifest = json.loads(archive.read(names[0]))
         require((manifest['game'], manifest['turn_sequence'], manifest['turn_label'], manifest['turn_state'])
-                == ('perditia', args.sequence, str(args.day), 'locked'), 'Wrong export')
+                == (slug, sequence, str(day), 'locked'), 'Wrong export')
         require(sorted(entry['position'] for entry in manifest['positions']) == list(PLAYERS), 'Wrong roster')
         for entry in manifest['positions']:
             p, files = entry['position'], entry['files']
@@ -95,23 +102,24 @@ def pull(db, args):
                 names.append(f'{prefix}orders/{p}/')
                 continue
             f = files[0]
-            require(args.sequence > 1 and f['filename'].lower() == 'orders.txt' and
+            require(sequence > 1 and f['filename'].lower() == 'orders.txt' and
                     f['path'] == f"orders/{p}/{f['filename']}", 'Unexpected order file')
             names.append(prefix + f['path'])
             data = archive.read(names[-1])
             digest = hashlib.sha256(data).hexdigest()
             require(len(data) == f['size_bytes'] and digest == f['sha256'], 'Damaged order')
             stamp = int(datetime.strptime(f['uploaded_at'], '%Y-%m-%dT%H:%M:%SZ').replace(tzinfo=timezone.utc).timestamp())
-            require(turn[4] <= stamp <= turn[5] and (turn[6] is None or stamp <= turn[6]), 'Stale or late order')
+            require(opened <= stamp <= locked and (deadline is None or stamp <= deadline), 'Stale or late order')
             require(re.match(rb'(?i)begin(?:ne)?_Mys\(10,' + p.encode() + rb',', data), 'Wrong move header')
-            orders.append((p, f['filename'], digest, stamp, f'player{p}@example.com', data))
+            orders.append((p, f['filename'], digest, stamp, data))
         require(sorted(names) == sorted(archive.namelist()), 'Unexpected or duplicate ZIP entry')
-    require(sorted(o[:5] for o in orders) == rows and check_turn(db, args) == turn,
-            'Sender or locked submission mismatch')
-    inbox = args.directory
+    return orders
+
+
+def write_inbox(inbox, orders):
     require(not inbox.exists() and not inbox.is_symlink(), 'Use a fresh inbox')
     with tempfile.TemporaryDirectory(dir=inbox.parent, prefix='.cairnage-') as tmp:
-        for p, _, _, stamp, _, data in orders:
+        for p, _, _, stamp, data in orders:
             path = Path(tmp) / f'position-{p}.txt'
             path.write_bytes(data)
             os.utime(path, (stamp, stamp))
@@ -119,19 +127,39 @@ def pull(db, args):
     print(f'{len(orders)} submitted, {2-len(orders)} missing')
 
 
-def reports(db, args):
-    turn = check_turn(db, args)
+def report_archive(directory, sequence, day):
     expected = []
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, 'w') as archive:
         for p in PLAYERS:
-            path = args.directory / f'position-{p}.txt'
+            path = directory / f'position-{p}.txt'
             require(path.is_file() and not path.is_symlink(), 'Missing or linked report')
             data = path.read_bytes()
-            header = f'Game 10 | Position #{p} | Turn {args.sequence} | Day {args.day}\n'
+            header = f'Game 10 | Position #{p} | Turn {sequence} | Day {day}\n'
             require(data.startswith(header.encode()), 'Wrong report recipient or day')
+            # Text 68 names the foreign executor (#175). Keep the original GM
+            # report intact and withhold the entire batch in either language.
+            text = ' '.join(data.decode().casefold().split())
+            require('does not belong to your position' not in text and 'da ihr nicht über' not in text,
+                    'Withhold reports: wrong-owner disclosure (#175)')
+            require(not re.search(r'begin(?:ne)?_mys\s*\((?!\*{4}\))', text), 'Unmasked move header')
             archive.writestr(f'reports/{p}/{path.name}', data)
             expected.append((p, path.name, hashlib.sha256(data).hexdigest(), 'private_report'))
+    return buf.getvalue(), expected
+
+
+def stage_reports(post, archive):
+    preview = post('/reports/import?dry_run=1', archive)
+    require(preview['dry_run'] and preview['matched_positions'] == preview['active_positions'] == 2 and
+            preview['private_files'] == 2 and not preview['shared_files'], 'Unexpected preview')
+    result = post('/reports/import', archive)
+    require(result['staged'] and result['recipients'] == result['private_files'] == 2 and
+            not result['shared_files'], 'Unexpected staging result')
+
+
+def reports(db, args):
+    turn = check_turn(db, args)
+    archive, expected = report_archive(args.directory, args.sequence, args.day)
 
     def inventory():
         return db.execute('''SELECT p.identifier,f.original_name,f.sha256,f.category,f.published_at IS NOT NULL
@@ -140,12 +168,7 @@ def reports(db, args):
             ORDER BY p.identifier''', (args.turn,)).fetchall()
 
     if args.action == 'stage' and turn[3] == 'locked' and not inventory():
-        preview = request(args, '/reports/import?dry_run=1', buf.getvalue())
-        require(preview['dry_run'] and preview['matched_positions'] == preview['active_positions'] == 2 and
-                preview['private_files'] == 2 and not preview['shared_files'], 'Unexpected preview')
-        result = request(args, '/reports/import', buf.getvalue())
-        require(result['staged'] and result['recipients'] == result['private_files'] == 2 and
-                not result['shared_files'], 'Unexpected staging result')
+        stage_reports(lambda suffix, data: request(args, suffix, data), archive)
     require(check_turn(db, args) == turn and inventory() == [(*r, turn[3] == 'published') for r in expected],
             'Turn or report inventory mismatch; withhold publication')
     if turn[3] == 'published':

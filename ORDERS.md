@@ -244,6 +244,46 @@ The test checks the resulting food stores, privacy and database integrity.
 The five-day scenario issues initial reports, reopens the completed world for fresh moves and replays the first day of turn two.
 It checks private results, costs, queued orders, saved possessions, training and database integrity.
 
+### Seed the two Perditia starts
+
+Use a fresh directory and the pristine Game 10 copy. Keep all output local.
+Each run generates new synthetic passwords inside the private move templates.
+Never substitute exchange credentials or reuse templates from a different seed.
+
+```sh
+go run ./cmd/seed -source games/perditia/start.db -positions cmd/seed/example.json -out .cairnage-start
+```
+
+The [example](cmd/seed/example.json) uses separate account, position and character IDs.
+Use a unique alphanumeric login starting with a letter (12 characters maximum).
+Set either `X` and `Y` on map 10 or `Town` alone. List the main character first, followed by any direct followers.
+`Items` maps item IDs to quantities, `Skills` maps skill IDs to XP and `TravelWeapon` names an owned weapon for the travel set's clinch slot.
+Seeding rejects IDs still attached to orders, reports or cached owners, including position 1 on the clean snapshot ([#43](https://github.com/mdhender/cairnage/issues/43)).
+
+Run the one-day command below. Check for two day 226 reports in `.cairnage-initial/cycle-1/reports/`.
+Pair each report with only its matching `.cairnage-start/position-N.txt` and brief:
+
+- Position 21: [outdoors](cmd/seed/outdoors.txt). Check the knife, foraging skill and grassland at (21,10).
+- Position 22: [town](cmd/seed/town.txt). Check the shillings, food and adventuring skill. The brief supplies local targets missing from the report.
+
+For the example only, assemble the first inbox without editing the database:
+
+```sh
+umask 077
+mkdir .cairnage-moves1 && (
+  set -e
+  for p in 21 22; do
+    brief=outdoors
+    if [ "$p" = 22 ]; then brief=town; fi
+    template=.cairnage-start/position-$p.txt
+    { head -1 "$template"; cat "cmd/seed/$brief.txt"; tail -1 "$template"; } > ".cairnage-moves1/position-$p.txt"
+  done
+)
+```
+
+Continue with the first five-day command. Check day 231 for both legs of the trip, foraging, paid work, timber and the training result.
+Training can award XP despite an error ([#169](https://github.com/mdhender/cairnage/issues/169)). The alternative school and hiring orders can trigger the known search warning ([#105](https://github.com/mdhender/cairnage/issues/105)).
+
 ### Run two five-day turns
 
 Start with a private Game 10 copy prepared for two active positions, synthetic logins and an initial report due tomorrow.

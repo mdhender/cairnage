@@ -9,6 +9,7 @@ import (
 	_ "embed"
 	"fmt"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -36,6 +37,27 @@ func OpenDatabase(ctx context.Context, path string) (*sql.DB, error) {
 		return nil, err
 	}
 	return db, nil
+}
+
+// copyWorld opens a new private working copy, never the source, for writes.
+func copyWorld(ctx context.Context, source, out string) (*sql.DB, error) {
+	abs, err := filepath.Abs(source)
+	if err != nil {
+		return nil, err
+	}
+	input, err := sql.Open("sqlite", (&url.URL{Scheme: "file", Path: filepath.ToSlash(abs), RawQuery: "mode=ro"}).String())
+	if err != nil {
+		return nil, err
+	}
+	defer input.Close()
+	if err := copyDatabase(ctx, input, out); err != nil {
+		return nil, fmt.Errorf("copy source: %w", err)
+	}
+	db, err := OpenDatabase(ctx, out)
+	if err != nil {
+		os.Remove(out)
+	}
+	return db, err
 }
 
 // CreateSchema installs the empty game model atomically. It does not replace

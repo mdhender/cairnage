@@ -1,0 +1,11 @@
+; Chrysidion's market stocks timber (#3). Stay in town.
+; Training can block later orders even after you earn XP.
+; Instead of training, you can try the public school of life and
+; a local independent recruit. Both can refuse. To try them, replace
+; the train line with these two lines, removing the leading semicolons:
+; enter_building(2,c#100002,b#90027)
+; hire(3,c#100002,c#90824,1,1,10)
+
+odd_jobs(c#100002)
+buy(1,c#100002,1,"#3")
+train(2,c#100002,sk#2)

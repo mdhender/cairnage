@@ -9,9 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"math/rand/v2"
-	"net/url"
 	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -74,21 +72,8 @@ var cleanHistory = []string{
 // recalculates cached ownership. Foreign keys and triggers stay enabled.
 // The source is opened read-only. On error, out is removed.
 func CleanWorld(ctx context.Context, source, out string, plan CleanPlan) (report CleanReport, err error) {
-	abs, err := filepath.Abs(source)
+	db, err := copyWorld(ctx, source, out)
 	if err != nil {
-		return report, err
-	}
-	input, err := sql.Open("sqlite", (&url.URL{Scheme: "file", Path: filepath.ToSlash(abs), RawQuery: "mode=ro"}).String())
-	if err != nil {
-		return report, err
-	}
-	defer input.Close()
-	if err := copyDatabase(ctx, input, out); err != nil {
-		return report, fmt.Errorf("copy source: %w", err)
-	}
-	db, err := OpenDatabase(ctx, out)
-	if err != nil {
-		os.Remove(out)
 		return report, err
 	}
 	defer func() {

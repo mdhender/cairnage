@@ -1,0 +1,6 @@
+; Direction 3 is east. Use the grassland one step east on your local map,
+; then return to your starting coordinates. Stay outside settlements.
+
+move(c#100001,"3")
+forage(1,c#100001,1)
+move_to(2,c#100001,"20/10")

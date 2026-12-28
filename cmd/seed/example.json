@@ -1,0 +1,18 @@
+[
+  {
+    "ID": 21, "Account": 101, "Login": "trail", "Name": "Eastbound",
+    "X": 20, "Y": 10,
+    "Characters": [
+      {"ID": 100001, "Name": "Briar", "Class": 12, "TravelWeapon": 145,
+       "Items": {"1": 25, "2": 20, "145": 1}, "Skills": {"2": 400, "13": 900}}
+    ]
+  },
+  {
+    "ID": 22, "Account": 102, "Login": "quay", "Name": "Harbor Guild",
+    "Town": 90004,
+    "Characters": [
+      {"ID": 100002, "Name": "Reed", "Class": 17,
+       "Items": {"1": 100, "2": 20}, "Skills": {"2": 400, "32": 900, "44": 900}}
+    ]
+  }
+]

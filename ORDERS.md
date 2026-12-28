@@ -246,7 +246,8 @@ It checks private results, costs, queued orders, saved possessions, training and
 
 ### Seed the two Perditia starts
 
-Use a fresh directory and the pristine Game 10 copy. Keep all output local.
+Use a fresh directory and the pristine Game 10 copy.
+Keep all output local.
 Each run generates new synthetic passwords inside the private move templates.
 Never substitute exchange credentials or reuse templates from a different seed.
 
@@ -256,15 +257,20 @@ go run ./cmd/seed -source games/perditia/start.db -positions cmd/seed/example.js
 
 The [example](cmd/seed/example.json) uses separate account, position and character IDs.
 Use a unique alphanumeric login starting with a letter (12 characters maximum).
-Set either `X` and `Y` on map 10 or `Town` alone. List the main character first, followed by any direct followers.
+Set either `X` and `Y` on map 10 or `Town` alone.
+List the main character first, followed by any direct followers.
 `Items` maps item IDs to quantities, `Skills` maps skill IDs to XP and `TravelWeapon` names an owned weapon for the travel set's clinch slot.
 Seeding rejects IDs still attached to orders, reports or cached owners, including position 1 on the clean snapshot ([#43](https://github.com/mdhender/cairnage/issues/43)).
 
-Run the one-day command below. Check for two day 226 reports in `.cairnage-initial/cycle-1/reports/`.
+Run the one-day command below.
+Check for two day 226 reports in `.cairnage-initial/cycle-1/reports/`.
 Pair each report with only its matching `.cairnage-start/position-N.txt` and brief:
 
-- Position 21: [outdoors](cmd/seed/outdoors.txt). Check the knife, foraging skill and grassland at (21,10).
-- Position 22: [town](cmd/seed/town.txt). Check the shillings, food and adventuring skill. The brief supplies local targets missing from the report.
+- Position 21: [outdoors](cmd/seed/outdoors.txt).
+  Check the knife, foraging skill and grassland at (21,10).
+- Position 22: [town](cmd/seed/town.txt).
+  Check the shillings, food and adventuring skill.
+  The brief supplies local targets missing from the report.
 
 For the example only, assemble the first inbox without editing the database:
 
@@ -281,8 +287,10 @@ mkdir .cairnage-moves1 && (
 )
 ```
 
-Continue with the first five-day command. Check day 231 for both legs of the trip, foraging, paid work, timber and the training result.
-Training can award XP despite an error ([#169](https://github.com/mdhender/cairnage/issues/169)). The alternative school and hiring orders can trigger the known search warning ([#105](https://github.com/mdhender/cairnage/issues/105)).
+Continue with the first five-day command.
+Check day 231 for both legs of the trip, foraging, paid work, timber and the training result.
+Training can award XP despite an error ([#169](https://github.com/mdhender/cairnage/issues/169)).
+The alternative school and hiring orders can trigger the known search warning ([#105](https://github.com/mdhender/cairnage/issues/105)).
 
 ### Run two five-day turns
 
@@ -316,18 +324,21 @@ Only the sender gets the refusal, but the text itself discloses the identity.
 
 Run `python3 tools/rehearse.py` from the repository root with Python 3.9+ and the clean `games/perditia/start.db`.
 It runs the seed and simulation commands in a private temporary directory, inspects the actual English and German files and removes the directory on exit.
-It sends nothing. A nonzero exit blocks delivery. The current failure is the position 22 character name in position 21's day 236 report.
+It sends nothing.
+A nonzero exit blocks delivery.
+The current failure is the position 22 character name in position 21's day 236 report.
 
 | Report day | What to check |
-| --- | --- |
-| 226 | Both historical move headers are masked. After a simulated controller change, the new controller sees the follower's inventory and only the old controller gets the previously addressed event. |
-| 231 | The outdoor and town compiler summaries charge 2 and 3 lines respectively. Each includes only that player's orders. |
-| 236 | The wrong-owner order and the refused building visit each cost 1 line and exhaust 3 attempts. The false `HAST > 2` costs 2 lines and retains all 3 retries. The three direct-visit warnings on days 232–234 are [#95](https://github.com/mdhender/cairnage/issues/95). |
-| 241 | Both positions receive a report. The scout returns to (20,10). The town's missing move adds no compiler feedback or submission. The false order still has 3 retries. The town can submit `odd_jobs(c#100002)` next. |
+| ---------: | ------------- |
+|        226 | Both historical move headers are masked. After a simulated controller change, the new controller sees the follower's inventory and only the old controller gets the previously addressed event. |
+|        231 | The outdoor and town compiler summaries charge 2 and 3 lines respectively. Each includes only that player's orders. |
+|        236 | The wrong-owner order and the refused building visit each cost 1 line and exhaust 3 attempts. The false `HAST > 2` costs 2 lines and retains all 3 retries. The three direct-visit warnings on days 232–234 are [#95](https://github.com/mdhender/cairnage/issues/95). |
+|        241 | Both positions receive a report. The scout returns to (20,10). The town's missing move adds no compiler feedback or submission. The false order still has 3 retries. The town can submit `odd_jobs(c#100002)` next. |
 
 ### Recover a failed day without repeating moves
 
-Quarantine the entire failed run, including any reports already written. Never restart from its partial `world.db`.
+Quarantine the entire failed run, including any reports already written.
+Never restart from its partial `world.db`.
 For a failure on day 232, the first day after the day 231 report, verify that `cycle-1/before.db` and `cycle-1/moves/` contain the pending day and the complete original submissions.
 If either is missing or incomplete, return to the last completed world and its preserved inputs instead.
 Replay exactly one day in a new directory:
@@ -336,9 +347,11 @@ Replay exactly one day in a new directory:
 go run ./cmd/simulate -game 10 -days 1 -source .cairnage-turn2/cycle-1/before.db -inbox .cairnage-turn2/cycle-1/moves -out .cairnage-replay
 ```
 
-Check that day 232 is complete and idle. No report is due yet.
+Check that day 232 is complete and idle.
+No report is due yet.
 The rehearsal forces report generation to fail, then compares the replay with an independent successful day: characters, holdings, skills, market stock, positions, costs, queue, retries, events and recipients.
-Only compare that day for equality. Later cycles reseed from the clock.
+Only compare that day for equality.
+Later cycles reseed from the clock.
 
 For these two already compiled moves, resume the remaining four days **without an inbox**:
 
@@ -348,7 +361,8 @@ go run ./cmd/simulate -game 10 -days 4 -source .cairnage-replay/world.db -out .c
 
 Inspect `.cairnage-resumed/cycle-4/reports/` together with `.cairnage-resumed/world.db`.
 Require day 236 complete, one report per expected position, no duplicate charges, `PRAGMA integrity_check` returning `ok` and no `PRAGMA foreign_key_check` rows.
-Review all warnings and both files for disclosures before considering delivery. Use the resumed world for the next turn only after review.
+Review all warnings and both files for disclosures before considering delivery.
+Use the resumed world for the next turn only after review.
 
 ### Beta decision: two prepared starts only
 

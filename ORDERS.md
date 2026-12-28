@@ -309,13 +309,46 @@ For the outdoor party, use the new group ID under **Your world**, for example `i
 The number before the executor is a day offset.
 Labels only refer to orders in the current move.
 
-To replay one day, pair its `before.db` with its saved `moves/` and compare the result with that cycle's `after.db`.
-Only the first day uses the checkpoint seed.
-Later days draw fresh seeds from the clock.
+### Check private delivery on a fresh seed
+
+**Withhold both reports.** A wrong-position refusal reveals an unseen character's name and profession from an ID alone ([#175](https://github.com/mdhender/cairnage/issues/175)).
+Only the sender gets the refusal, but the text itself discloses the identity.
+
+Run `python3 tools/rehearse.py` from the repository root with Python 3.9+ and the clean `games/perditia/start.db`.
+It runs the seed and simulation commands in a private temporary directory, inspects the actual English and German files and removes the directory on exit.
+It sends nothing. A nonzero exit blocks delivery. The current failure is the position 22 character name in position 21's day 236 report.
+
+| Report day | What to check |
+| --- | --- |
+| 226 | Both historical move headers are masked. After a simulated controller change, the new controller sees the follower's inventory and only the old controller gets the previously addressed event. |
+| 231 | The outdoor and town compiler summaries charge 2 and 3 lines respectively. Each includes only that player's orders. |
+| 236 | The wrong-owner order and the refused building visit each cost 1 line and exhaust 3 attempts. The false `HAST > 2` costs 2 lines and retains all 3 retries. The three direct-visit warnings on days 232–234 are [#95](https://github.com/mdhender/cairnage/issues/95). |
+| 241 | Both positions receive a report. The scout returns to (20,10). The town's missing move adds no compiler feedback or submission. The false order still has 3 retries. The town can submit `odd_jobs(c#100002)` next. |
+
+### Recover a failed day without repeating moves
+
+Quarantine the entire failed run, including any reports already written. Never restart from its partial `world.db`.
+For a failure on day 232, the first day after the day 231 report, verify that `cycle-1/before.db` and `cycle-1/moves/` contain the pending day and the complete original submissions.
+If either is missing or incomplete, return to the last completed world and its preserved inputs instead.
+Replay exactly one day in a new directory:
 
 ```sh
 go run ./cmd/simulate -game 10 -days 1 -source .cairnage-turn2/cycle-1/before.db -inbox .cairnage-turn2/cycle-1/moves -out .cairnage-replay
 ```
+
+Check that day 232 is complete and idle. No report is due yet.
+The rehearsal forces report generation to fail, then compares the replay with an independent successful day: characters, holdings, skills, market stock, positions, costs, queue, retries, events and recipients.
+Only compare that day for equality. Later cycles reseed from the clock.
+
+For these two already compiled moves, resume the remaining four days **without an inbox**:
+
+```sh
+go run ./cmd/simulate -game 10 -days 4 -source .cairnage-replay/world.db -out .cairnage-resumed
+```
+
+Inspect `.cairnage-resumed/cycle-4/reports/` together with `.cairnage-resumed/world.db`.
+Require day 236 complete, one report per expected position, no duplicate charges, `PRAGMA integrity_check` returning `ok` and no `PRAGMA foreign_key_check` rows.
+Review all warnings and both files for disclosures before considering delivery. Use the resumed world for the next turn only after review.
 
 ### Beta decision: two prepared starts only
 

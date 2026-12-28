@@ -15,6 +15,10 @@
 /.zed
 .amp/portals/*
 
+# Private development credentials and editor backups
+/.env.agents.local
+/.env.agents.local.*
+
 # games
 /games
 

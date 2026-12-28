@@ -163,8 +163,8 @@ def rehearse(root):
         check(not list(path.parent.glob('cycle-*/reports/*')), 'premature report')
     resumed = simulate(root / 'resume', replay, 4)
     trail, town = reports(resumed, 236, {21: 3, 22: 1})
-    check(trail.count('does not belong to your position') == 3 and 'rest(c#100002)' not in town
-          and 'does not belong to your position' not in town and 'nicht über' not in town
+    check(trail.count('Order refused: you do not control this executor.') == 3 and 'rest(c#100002)' not in town
+          and 'does not belong to your position' not in trail and 'Order refused' not in town and 'nicht über' not in town
           and 'has_time_left' in trail and 'has_time_left' not in town,
           'wrong-owner feedback')
     check('b#90027' in town and 'b#90027' not in trail and town.count('dieses Gebäude besuchen') == 3,

@@ -146,7 +146,7 @@ func TestOfflineTwoPositions(t *testing.T) {
 	}
 	work, walk := report(first, "11"), report(first, "12")
 	if !strings.Contains(work, "earned") || !strings.Contains(work, "unsupported order") || strings.Contains(work, "walked") ||
-		!strings.Contains(walk, "Not yours") || strings.Contains(work, "Not yours") ||
+		!strings.Contains(walk, "Order refused") || strings.Contains(work, "Order refused") ||
 		!strings.Contains(walk, "walked to (4,8)") || !strings.Contains(walk, "Sighted: Border") || strings.Contains(walk, "earned") {
 		t.Fatalf("unexpected private reports: %s\n%s", work, walk)
 	}
@@ -162,7 +162,7 @@ func TestOfflineTwoPositions(t *testing.T) {
 	checkValue(t, resumed, cycleState, "14/1/0")
 	checkValue(t, resumed, `SELECT group_concat(dl_moves_sent_out ORDER BY dl_game_date) FROM tdta_Mystic_Realms_game_move_log`, "2,2")
 	checkValue(t, resumed, `SELECT fi_order_execution_status FROM tdta_order_to_be_executed WHERE fi_position=12 AND dl_module_day=14`, "2")
-	if !strings.Contains(report(second, "12"), "Not yours") || strings.Contains(report(second, "11"), "Not yours") {
+	if !strings.Contains(report(second, "12"), "Order refused") || strings.Contains(report(second, "11"), "Order refused") {
 		t.Fatal("wrong-owner failure did not stay with the sender")
 	}
 	checkValue(t, resumed, `PRAGMA integrity_check`, "ok")
@@ -317,7 +317,7 @@ end_Mys()`, "g"+party[1]),
 	reports = filepath.Join(second, "cycle-5/reports")
 	town, trail = report(reports, "11"), report(reports, "12")
 	if !strings.Contains(town, "Seeking Tower") || !strings.Contains(town, "D'Arcy was resting") || !strings.Contains(town, "Finished adventuring") ||
-		strings.Contains(town, "Not yours") || !strings.Contains(trail, "Not yours") || !strings.Contains(trail, "North was resting") || strings.Contains(trail, "Seeking Tower") {
+		strings.Contains(town, "Order refused") || !strings.Contains(trail, "Order refused") || !strings.Contains(trail, "North was resting") || strings.Contains(trail, "Seeking Tower") {
 		t.Fatalf("unexpected final reports: %s\n%s", town, trail)
 	}
 	world := reopenCycle(t, filepath.Join(second, "world.db"))

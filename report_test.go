@@ -134,6 +134,46 @@ func TestGenerateReportsPrivate(t *testing.T) {
 	checkValue(t, s.db, `SELECT printf('%d/%d/%d/%d',dl_current_turn_number,dl_number_of_reports_sent_out,dl_last_report_game_date,dl_play_start_module_date) FROM tkey_Mystic_Realms_position WHERE id_position=12`, "2/2/16/13")
 }
 
+func TestWrongPositionReports(t *testing.T) {
+	for _, tc := range []struct {
+		language int
+		refusal  string
+	}{
+		{0, "Order refused: you do not control this executor."},
+		{1, "Befehl abgelehnt: Ihr habt hier keine Befehlsgewalt."},
+	} {
+		s := restSimulation(t, reportFixture+fmt.Sprintf(`
+		UPDATE tkey_Mystic_Realms_position SET db_alternative_language=%d WHERE id_position=12;
+		UPDATE tkey_character SET cf_name_presented='Mara the Scout',cf_name_presented_german='Mara die Späherin' WHERE id_character=21;
+		UPDATE tkey_text SET dm_text='Since <#2> does not belong to your position, your order from <#1> will not be executed.',
+		 dm_text_german='Da ihr nicht über <#2> gebietet, wird Euer Order vom <#1> wohl auch nicht ausgeführt werden.' WHERE id_text=68;`, tc.language))
+		for _, actor := range []string{"c#21", "g#31", "so#51"} {
+			o := executionOrder{position: 12, code: "REST", line: "myr_REST('" + actor + "')"}
+			r, err := s.executeAction(t.Context(), o)
+			if err != nil || r.status != 2 {
+				t.Fatalf("%s: %+v %v", actor, r, err)
+			}
+		}
+		dir := filepath.Join(t.TempDir(), "reports")
+		if _, err := s.generateReports(t.Context(), dir); err != nil {
+			t.Fatal(err)
+		}
+		data, err := os.ReadFile(filepath.Join(dir, "position-12.txt"))
+		if err != nil || strings.Count(string(data), tc.refusal) != 3 {
+			t.Fatalf("expected three generic refusals: %v\n%s", err, data)
+		}
+		for _, private := range []string{"Mara", "Scout", "Späherin", "Watch", "5 Guards", "5 Wachen"} {
+			if strings.Contains(string(data), private) {
+				t.Errorf("exposed %q", private)
+			}
+		}
+		checkValue(t, s.db, `SELECT count(*) FROM tdta_report WHERE fi_player_position=12 AND
+		 ((dm_text LIKE '%Mara the Scout%' AND dm_text_german LIKE '%Mara die Späherin%') OR
+		 (dm_text LIKE '%Watch%' AND dm_text_german LIKE '%Watch%') OR
+		 (dm_text LIKE '%5 Guards%' AND dm_text_german LIKE '%5 Wachen%'))`, "3")
+	}
+}
+
 func TestGenerateReportsGates(t *testing.T) {
 	s := restSimulation(t, reportFixture+`
 	UPDATE tkey_Mystic_Realms_position SET db_active=0 WHERE id_position=11;

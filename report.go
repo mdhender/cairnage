@@ -32,6 +32,29 @@ func (s *simulation) generateReports(ctx context.Context, dir string) (int, erro
 	if err := os.Mkdir(dir, 0700); err != nil {
 		return 0, err
 	}
+	// #175: the GM record contains fully rendered feedback, not a text ID.
+	// Match text 68 at feedback boundaries, including repeated attempts and
+	// names containing line breaks. Never resolve names against later ownership.
+	var en, de string
+	if err := s.db.QueryRowContext(ctx, `SELECT coalesce(max(dm_text),''),coalesce(max(dm_text_german),'')
+		FROM tkey_text WHERE id_text=68`).Scan(&en, &de); err != nil {
+		return 0, err
+	}
+	refusals := make(map[*regexp.Regexp]string)
+	for _, text := range []struct{ template, safe string }{
+		{en, "Order refused: you do not control this executor."},
+		{de, "Befehl abgelehnt: Ihr habt hier keine Befehlsgewalt."},
+	} {
+		if !strings.Contains(text.template, "<#2>") {
+			continue
+		}
+		pattern := strings.NewReplacer("<#1>", `[^\r\n]*`, "<#2>", `(?s:.*?)`).Replace(regexp.QuoteMeta(text.template))
+		re, err := regexp.Compile(`(?m)^` + pattern + `\r?$`)
+		if err != nil {
+			return 0, err
+		}
+		refusals[re] = text.safe
+	}
 	positions, err := s.tradeRows(ctx, func(rows *sql.Rows, p *reportPosition) error {
 		return rows.Scan(&p.id, &p.mode, &p.last, &p.first, &p.credit, &p.substitute, &p.format)
 	}, `WITH game AS (SELECT id_game,coalesce(dl_report_cycle,0) AS cycle,coalesce(dl_move_cycle,0) AS moves
@@ -71,7 +94,7 @@ func (s *simulation) generateReports(ctx context.Context, dir string) (int, erro
 			// #70: the original warns on pickup, but supplies no format query.
 			s.record(ctx, true, proc, fmt.Sprintf("Position #%d: using local pickup with configured formats", p.id))
 		}
-		ok, err := s.generatePlayerReport(ctx, dir, p)
+		ok, err := s.generatePlayerReport(ctx, dir, p, refusals)
 		if err != nil {
 			// A rejected position update is local; an unusable database is not.
 			if e, ok := errors.AsType[*sqlite.Error](err); ok && e.Code()&0xff == sqlite3.SQLITE_CONSTRAINT {
@@ -89,7 +112,7 @@ func (s *simulation) generateReports(ctx context.Context, dir string) (int, erro
 
 // Generate_Player_Report and Update_Position_Data (:331, :286). The turn
 // increment survives a failed output. Only a completed file counts as sent.
-func (s *simulation) generatePlayerReport(ctx context.Context, dir string, p reportPosition) (bool, error) {
+func (s *simulation) generatePlayerReport(ctx context.Context, dir string, p reportPosition, refusals map[*regexp.Regexp]string) (bool, error) {
 	var turn int
 	if err := s.db.QueryRowContext(ctx, `UPDATE tkey_Mystic_Realms_position
 		SET dl_current_turn_number=coalesce(dl_current_turn_number,0)+1 WHERE id_position=?
@@ -131,6 +154,11 @@ func (s *simulation) generatePlayerReport(ctx context.Context, dir string, p rep
 			if err := rows.Scan(&line); err != nil {
 				rows.Close()
 				return false, err
+			}
+			if section.query == reportEvents {
+				for pattern, safe := range refusals {
+					line = pattern.ReplaceAllLiteralString(line, safe)
+				}
 			}
 			fmt.Fprintln(&b, moveHeader.ReplaceAllString(line, "$1(****)"))
 		}

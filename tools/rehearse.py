@@ -185,8 +185,16 @@ def rehearse(root):
                            WHERE ds_condition_line IS NOT NULL OR fi_order='MOVT' ORDER BY id_order_to_be_executed''') ==
           [('REST',0,3),('MOVT',7,3)], 'condition across report date or follow-up order')
     follow = simulate(root / 'follow', missing, 1, moves('inbox4', {22: 'odd_jobs(c#100002)'}))
-    check(query(follow, '''SELECT fi_order,fi_order_execution_status FROM tdta_order_to_be_executed
-                          WHERE dl_module_day=242''') == [('ODDJ', 7)], 'town follow-up')
+    # Odd_Jobs can end in a luck-based refusal (msim_character_actions:1142).
+    # Other failures also use status 5, so check the order's own feedback.
+    outcome = query(follow, '''SELECT o.fi_position,o.fi_order,o.fi_executing_game_object_type,
+                              o.dl_executing_game_object_id,o.dd_line_cost,o.fi_order_execution_status,
+                              r.dm_text LIKE '% earned % from odd jobs in % days.',
+                              r.dm_text LIKE '% refused menial work.'
+                              FROM tdta_order_to_be_executed o LEFT JOIN tdta_report r ON r.id_report=o.fi_execution_report
+                              WHERE o.dl_module_day=242''')
+    check(outcome in ([(22,'ODDJ',6,100002,1,7,1,0)], [(22,'ODDJ',6,100002,1,5,0,1)]),
+          f'town follow-up: {outcome}')
     print('Checked days 226/231/236/241, day 232 replay, charges, retries and both follow-ups.', flush=True)
     check(not disclosures, '; '.join(disclosures))
 

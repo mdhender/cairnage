@@ -8,12 +8,25 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
+)
+
+// Check_Condition_OK conditions (mstd_character_actions_check:226) for the
+// sphere checks, and the Check_Position and Check_Groups comparisons.
+const (
+	ensureAny       = 0
+	ensureTrue      = 1 // gci_CHECK_MUST_BE_TRUE
+	ensureFalse     = 2 // gci_CHECK_MUST_BE_FALSE
+	ensureSame      = 3 // gci_CHECK_MUST_BE_SAME_AS_OTHER
+	ensureDifferent = 2 // gci_CHECK_DIFFERENT_GAME_POSITION, gci_CHECK_DIFFERENT_GROUP
 )
 
 // ensureStates are the Check_All_Parameters states that must be false
-// (gci_CHECK_MUST_BE_FALSE); the others don't matter.
+// (gci_CHECK_MUST_BE_FALSE); the others don't matter. spirit and body are
+// the Check_Constellation_Of_Spheres conditions.
 type ensureStates struct {
 	imprisoned, hospitalized, dead, enslaved, traveling bool
+	spirit, body                                        int
 }
 
 // ensureCall holds the arguments of one Ensure_Correct_Action_Parameters
@@ -22,18 +35,25 @@ type ensureStates struct {
 type ensureCall struct {
 	acting, target ensureStates
 	// hasTarget means the call passes allowed target types.
-	hasTarget  bool
-	targetGOB  gameObject
-	emptyGroup bool // the acting group may not be empty
-	age, able  float64
+	hasTarget bool
+	targetGOB gameObject
+	// targetKinds are the allowed target types; nil allows characters,
+	// groups, buildings and habitations.
+	targetKinds []int
+	emptyGroup  bool // the acting group may not be empty
+	age, able   float64
+	// positions and groups compare the acting object with the target.
+	positions, groups int
+	// mayMatch is b_acting_and_target_must_differ=False.
+	mayMatch bool
 	// find leaves b_call_find_routine at its default without a hiddeness.
 	find bool
 	desc [2]string
 }
 
-// Ensure_Correct_Action_Parameters (mstd_character_actions_check:1164) for
-// SETC, ADTY and RDTY. Each failure adds its text; the first also adds the
-// leading sentence (text 90). Groups pass the status checks (#40).
+// Ensure_Correct_Action_Parameters (mstd_character_actions_check:1164). Each
+// failure adds its text; the first also adds the leading sentence (text 90).
+// Groups pass the status checks (#40).
 func (s *simulation) ensureAction(ctx context.Context, o executionOrder, r *orderResult, people []restMember, c ensureCall) (bool, error) {
 	actor := gameObject{kind: r.actor.kind, id: r.actor.id}
 	execEn, execDe, err := s.checkGOBName(ctx, actor, o.position)
@@ -55,11 +75,16 @@ func (s *simulation) ensureAction(ctx context.Context, o executionOrder, r *orde
 			if targetEn, targetDe, err = s.checkGOBName(ctx, t, o.position); err != nil {
 				return false, err
 			}
-			table := map[int]string{restCharacter: "character", restGroup: "group", gobBuilding: "building", gobHabitation: "habitation"}[t.kind]
-			// Areas and estates aren't allowed target types here, so
-			// Check_GOB_OK rejects them like a missing object.
+			kinds := c.targetKinds
+			if kinds == nil {
+				kinds = []int{restCharacter, restGroup, gobBuilding, gobHabitation}
+			}
+			table := map[int]string{restCharacter: "character", restGroup: "group", gobBuilding: "building", gobHabitation: "habitation",
+				gobDungeon: "dungeon", gobEstate: "estate"}[t.kind]
+			// Check_GOB_OK rejects a type that isn't allowed like a
+			// missing object.
 			exists := false
-			if table != "" {
+			if table != "" && slices.Contains(kinds, t.kind) {
 				if err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM tkey_`+table+` WHERE id_`+table+`=?)`, t.id).Scan(&exists); err != nil {
 					return false, err
 				}
@@ -108,7 +133,7 @@ func (s *simulation) ensureAction(ctx context.Context, o executionOrder, r *orde
 	if err := s.restLink(ctx, o, r, true); err != nil {
 		return false, err
 	}
-	if c.hasTarget && c.targetGOB.kind == actor.kind && c.targetGOB.id == actor.id {
+	if c.hasTarget && !c.mayMatch && c.targetGOB.kind == actor.kind && c.targetGOB.id == actor.id {
 		if err := add(s.filledText(ctx, 8110, []any{execEn}, []any{execDe})); err != nil {
 			return false, err
 		}
@@ -126,21 +151,8 @@ func (s *simulation) ensureAction(ctx context.Context, o executionOrder, r *orde
 		}
 	}
 	if c.hasTarget && c.targetGOB.kind != gobNone {
-		// Check_Constellation_Of_Spheres tests the acting object for the
-		// target too (#123), so only a materializing character whose ID
-		// is the acting object's can differ, and the source stops there.
-		spirit, err := s.restSpirit(ctx, r.actor, r.actor.id)
-		if err != nil {
+		if err := s.ensureSpheres(ctx, r.actor, c); err != nil {
 			return false, err
-		}
-		if spirit && c.targetGOB.kind == restCharacter {
-			var materializing bool
-			if err := s.db.QueryRowContext(ctx, `SELECT coalesce(max(db_soul_materializing),0) FROM tkey_character WHERE id_character=?`, actor.id).Scan(&materializing); err != nil {
-				return false, err
-			}
-			if materializing {
-				panic("Check_Constellation_Of_Spheres: spirit space") // #39
-			}
 		}
 	}
 	type party struct {
@@ -224,6 +236,43 @@ func (s *simulation) ensureAction(ctx context.Context, o executionOrder, r *orde
 			}
 		}
 	}
+	// Check_Position and Check_Groups (:980,1055).
+	if c.positions == ensureDifferent {
+		same := actor == c.targetGOB
+		if !same {
+			mine, err := s.restOwner(ctx, executor{kind: actor.kind, id: actor.id})
+			if err != nil {
+				return false, err
+			}
+			theirs, err := s.restOwner(ctx, executor{kind: c.targetGOB.kind, id: c.targetGOB.id})
+			if err != nil {
+				return false, err
+			}
+			same = mine != 0 && mine == theirs
+		}
+		if same {
+			if err := add(s.filledText(ctx, 8160, []any{execEn, targetEn}, []any{execDe, targetDe})); err != nil {
+				return false, err
+			}
+		}
+	}
+	isParty := func(k int) bool { return k == restCharacter || k == restGroup }
+	if c.groups == ensureDifferent && isParty(actor.kind) && isParty(c.targetGOB.kind) {
+		// Belongs_To_Same_Parent_Group treats both IDs as characters.
+		mine, err := s.parentGroupOf(ctx, actor.id)
+		if err != nil {
+			return false, err
+		}
+		theirs, err := s.parentGroupOf(ctx, c.targetGOB.id)
+		if err != nil {
+			return false, err
+		}
+		if mine != 0 && mine == theirs {
+			if err := add(s.filledText(ctx, 8162, []any{execEn, targetEn}, []any{execDe, targetDe})); err != nil {
+				return false, err
+			}
+		}
+	}
 	if ok && c.find && c.hasTarget && c.targetGOB.kind != gobNone {
 		// Check_Same_Physical_Location converts the missing hiddeness and
 		// fails with an empty text (#95).
@@ -231,6 +280,88 @@ func (s *simulation) ensureAction(ctx context.Context, o executionOrder, r *orde
 		return false, add("", "")
 	}
 	return ok, nil
+}
+
+// Check_Constellation_Of_Spheres (mstd_character_actions_check:479). Every
+// failure reaches a Stop. The target's spirit space is the acting object's
+// (#123), and the target's body condition tests the acting body (#108).
+func (s *simulation) ensureSpheres(ctx context.Context, a executor, c ensureCall) error {
+	act, tgt := c.acting, c.target
+	if act.spirit == ensureAny && tgt.spirit == ensureAny && act.body == ensureAny && tgt.body == ensureAny {
+		return nil
+	}
+	var separated, materializing, illusion bool
+	if a.kind == restCharacter {
+		err := s.db.QueryRowContext(ctx, `SELECT db_separated_soul,db_soul_materializing,db_illusion FROM tkey_character WHERE id_character=?`, a.id).Scan(&separated, &materializing, &illusion)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+	}
+	var actSpirit, tgtSpirit bool
+	if act.spirit != ensureAny || tgt.spirit == ensureSame || tgt.spirit != ensureAny || act.spirit == ensureSame {
+		spirit, err := s.restSpirit(ctx, a, a.id)
+		if err != nil {
+			return err
+		}
+		if act.spirit != ensureAny || tgt.spirit == ensureSame {
+			actSpirit = spirit
+		}
+		if tgt.spirit != ensureAny || act.spirit == ensureSame {
+			tgtSpirit = spirit && !(c.targetGOB.kind == restCharacter && materializing)
+		}
+	}
+	condition := func(check int, value, other bool) bool {
+		switch check {
+		case ensureTrue:
+			return value
+		case ensureFalse:
+			return !value
+		case ensureSame:
+			return value == other
+		}
+		return true
+	}
+	if !condition(act.spirit, actSpirit, tgtSpirit) || !condition(tgt.spirit, tgtSpirit, actSpirit) {
+		panic("Check_Constellation_Of_Spheres: spirit space") // #39
+	}
+	if act.body == ensureAny && tgt.body == ensureAny {
+		return nil
+	}
+	actBody, tgtBody := true, true
+	if act.body != ensureAny {
+		actBody = !actSpirit && (a.kind != restCharacter || (!separated || materializing) && !illusion)
+	}
+	if tgt.body != ensureAny {
+		tgtBody = !tgtSpirit
+		if c.targetGOB.kind == restCharacter && tgtBody {
+			err := s.db.QueryRowContext(ctx, `SELECT (NOT db_separated_soul OR db_soul_materializing) AND NOT db_illusion FROM tkey_character WHERE id_character=?`, c.targetGOB.id).Scan(&tgtBody)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
+		}
+	}
+	if !condition(act.body, actBody, tgtBody) || !condition(tgt.body, actBody, tgtBody) {
+		panic("Check_Constellation_Of_Spheres: no material body")
+	}
+	return nil
+}
+
+// Parent_Group_Of (mstd_game_object:7188): the outermost group around the
+// character, or zero.
+func (s *simulation) parentGroupOf(ctx context.Context, id int) (int, error) {
+	g := gameObject{kind: restCharacter, id: id}
+	seen := map[gameObject]bool{}
+	for {
+		next, err := s.locationOf(ctx, g)
+		if err != nil || next.kind != restGroup {
+			if g.kind == restGroup {
+				return g.id, err
+			}
+			return 0, err
+		}
+		locationCycle(seen, next)
+		g = next
+	}
 }
 
 // The naming part of Check_GOB_OK (mstd_character_actions_check:314).
@@ -251,6 +382,8 @@ func (s *simulation) checkGOBName(ctx context.Context, g gameObject, position in
 		query = `SELECT ds_building_name,ds_building_name_german,coalesce(cf_ordering_game_position,0) FROM tkey_building WHERE id_building=?`
 	case 8:
 		query = `SELECT ds_dungeon_name,ds_dungeon_name_german,0 FROM tkey_dungeon WHERE id_dungeon=?`
+	case gobEstate:
+		query = `SELECT ds_estate_name,ds_estate_name,0 FROM tkey_estate WHERE id_estate=?`
 	case restGroup:
 		query = `SELECT ds_group_name,ds_group_name_german,0 FROM tkey_group WHERE id_group=?`
 	case 13:

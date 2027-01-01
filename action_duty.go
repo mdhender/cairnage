@@ -44,7 +44,7 @@ func (s *simulation) assignDuty(ctx context.Context, o executionOrder, r orderRe
 	}
 	_, err = s.ensureAction(ctx, o, &r, people, ensureCall{
 		acting:    ensureStates{imprisoned: true, hospitalized: true, dead: true, enslaved: true, traveling: true},
-		target:    ensureStates{imprisoned: true, enslaved: true},
+		target:    ensureStates{imprisoned: true, enslaved: true, spirit: ensureSame},
 		hasTarget: true, targetGOB: gameObject{kind: target.kind, id: target.id},
 		emptyGroup: true, age: 5, able: .05, find: true,
 		desc: [2]string{"<#1> was assigned a duty", "<#1> eine Pflicht auferlegt wurde"}})

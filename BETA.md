@@ -209,3 +209,5 @@ A `special_action` describes something no other order covers; the GM answers it 
 A rejected value keeps the old setting but is reported as its opposite (#191).
 `set_account_parameter` never changes anything (#195); ask the GM instead.
 `assign_duty` always fails (#95), and `relieve_duty` only works for a character when you name the current duty (#197, #199).
+`send_message` delivers a letter to a character, building or group, usually a day or more later; a seal works whenever its character is with the writer (#201).
+`befriend`, `convince`, `seduce`, `bribe`, `threaten`, `reveal_knowledge`, `query_quest` and `claim_reward` always fail at the search for the target (#95, #203); use `chat` and `hire` to deal with people instead.

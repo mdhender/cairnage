@@ -221,7 +221,8 @@ func (s *simulation) compileLine(ctx context.Context, m *playerMove, c catalog, 
 			targets = params
 		}
 	case "FIND", "EXAB", "EXAH", "VBUI", "VTAV", "ENTB", "HIRE", "DISM", "SWPG", "SEFG", "APLD", "TRWO",
-		"ATK", "PLND", "EXDU", "ARR", "ASS", "CAPT", "FREE", "KIDN", "RSC", "SPY", "STRP":
+		"ATK", "PLND", "EXDU", "ARR", "ASS", "CAPT", "FREE", "KIDN", "RSC", "SPY", "STRP",
+		"BFR", "CONV", "SEDC", "BRB", "THRT", "RVKN":
 		targets = params[:min(1, len(params))]
 	case "TACT":
 		targets = params[min(1, len(params)):min(2, len(params))]
@@ -232,8 +233,15 @@ func (s *simulation) compileLine(ctx context.Context, m *playerMove, c catalog, 
 				targets = append(targets, params[i])
 			}
 		}
-	case "TRN", "ADTY":
+	case "TRN", "ADTY", "QUQU":
 		targets = params[:min(2, len(params))]
+	case "CLRW":
+		targets = params[:min(3, len(params))]
+	case "SEND":
+		targets = append([]argument{}, params[:min(1, len(params))]...)
+		if len(params) > 2 {
+			targets = append(targets, params[2])
+		}
 	case "RDTY":
 		targets = params[:min(1, len(params))]
 	case "TEAC":

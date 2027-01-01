@@ -1,6 +1,6 @@
 # Cairnage order reference
 
-Cairnage 0.31.0-alpha runs 45 of the 97 orders in the February 2008 catalog, and 10 of those 45 never succeed because of bugs in the original.
+Cairnage 0.32.0-alpha runs 54 of the 97 orders in the February 2008 catalog, and 18 of those 54 never succeed because of bugs in the original.
 Another 15 combat, dungeon and criminal orders compile but do nothing in this round.
 It also accepts all 9 conditional expressions and 10 of the 12 compiler controls (the other two are `;` comments, which are stripped, and `list`, which is rejected).
 
@@ -9,11 +9,11 @@ The summary tables give the quick answer; the details after them give the full s
 
 | Status | Count | Meaning |
 | ------ | ----- | ------- |
-| Ported | 22 | Runs as the original does, bugs included |
+| Ported | 23 | Runs as the original does, bugs included |
 | Ported, partly fails | 13 | Some forms or options fail the way they did in the original |
-| Ported, always fails | 10 | Compiles and queues, but a legacy bug stops every attempt |
+| Ported, always fails | 18 | Compiles and queues, but a legacy bug stops every attempt |
 | No-op | 15 | Compiles and costs its lines, but reports that it isn't available this round |
-| Not ported | 11 | The VBA has a routine; Cairnage doesn't run it yet |
+| Not ported | 2 | The VBA has a routine; Cairnage doesn't run it yet |
 | Not ported, no VBA routine | 5 | The recovered source has no routine to port |
 | Supported / stripped / not supported | 19 / 1 / 1 | Compiler controls and expressions |
 
@@ -72,19 +72,19 @@ The executor type is the catalog's; a ported order may accept fewer kinds of exe
 | ARR / VHAF | arrest | verhafte | No-op | [#181](https://github.com/mdhender/cairnage/issues/181) |
 | ASS / ATT | assassinate | Attentat | No-op | [#181](https://github.com/mdhender/cairnage/issues/181) |
 | ATK / ANGR | attack | greife\_an | No-op | [#82](https://github.com/mdhender/cairnage/issues/82), [#107](https://github.com/mdhender/cairnage/issues/107), [#181](https://github.com/mdhender/cairnage/issues/181) |
-| BFR / FRND | befriend | freunde\_an | Not ported | – |
-| BRB / BST | bribe | besteche | Not ported | – |
+| BFR / FRND | befriend | freunde\_an | Ported, always fails | [#95](https://github.com/mdhender/cairnage/issues/95), [#203](https://github.com/mdhender/cairnage/issues/203) |
+| BRB / BST | bribe | besteche | Ported, always fails | [#95](https://github.com/mdhender/cairnage/issues/95), [#203](https://github.com/mdhender/cairnage/issues/203) |
 | BUY / KAUF | buy | kaufe | Ported | [#85](https://github.com/mdhender/cairnage/issues/85), [#86](https://github.com/mdhender/cairnage/issues/86), [#87](https://github.com/mdhender/cairnage/issues/87), [#128](https://github.com/mdhender/cairnage/issues/128) |
 | CAIS / ZAGS | cast\_item\_spell | Zaubergegenstand | Not ported | – |
 | CAPT / FANG | capture | nehme\_gefangen | No-op | [#181](https://github.com/mdhender/cairnage/issues/181) |
 | CASP / ZASP | cast\_spell | Zauberspruch | Not ported | – |
-| CHAT / REDE | chat | rede\_mit | Ported | [#101](https://github.com/mdhender/cairnage/issues/101), [#106](https://github.com/mdhender/cairnage/issues/106), [#109](https://github.com/mdhender/cairnage/issues/109), [#125](https://github.com/mdhender/cairnage/issues/125), [#165](https://github.com/mdhender/cairnage/issues/165) |
+| CHAT / REDE | chat | rede\_mit | Ported | [#101](https://github.com/mdhender/cairnage/issues/101), [#106](https://github.com/mdhender/cairnage/issues/106), [#109](https://github.com/mdhender/cairnage/issues/109), [#125](https://github.com/mdhender/cairnage/issues/125), [#165](https://github.com/mdhender/cairnage/issues/165), [#206](https://github.com/mdhender/cairnage/issues/206) |
 | CHRT / KART | chart | kartografiere | Ported, always fails | [#151](https://github.com/mdhender/cairnage/issues/151) |
-| CLRW / FORB | claim\_reward | fordere\_Belohnung | Not ported | – |
-| CONV / ÜBZG | convince | überzeuge | Not ported | – |
+| CLRW / FORB | claim\_reward | fordere\_Belohnung | Ported, always fails | [#95](https://github.com/mdhender/cairnage/issues/95), [#203](https://github.com/mdhender/cairnage/issues/203), [#204](https://github.com/mdhender/cairnage/issues/204) |
+| CONV / ÜBZG | convince | überzeuge | Ported, always fails | [#95](https://github.com/mdhender/cairnage/issues/95), [#203](https://github.com/mdhender/cairnage/issues/203) |
 | CRIT / FEGG | craft\_item | fertige\_Gegenstand | Ported, always fails | [#93](https://github.com/mdhender/cairnage/issues/93), [#138](https://github.com/mdhender/cairnage/issues/138), [#139](https://github.com/mdhender/cairnage/issues/139), [#143](https://github.com/mdhender/cairnage/issues/143) |
 | CWAR / ESTB | create\_warrant | erstelle\_Steckbrief | Not ported, no VBA routine | – |
-| DISM / ENTL | dismiss | entlasse | Ported | [#64](https://github.com/mdhender/cairnage/issues/64) |
+| DISM / ENTL | dismiss | entlasse | Ported | [#64](https://github.com/mdhender/cairnage/issues/64), [#206](https://github.com/mdhender/cairnage/issues/206) |
 | DITM / ZGEG | destroy\_item | zerstöre\_Gegenstand | Ported | [#146](https://github.com/mdhender/cairnage/issues/146) |
 | ENTB / BEGE | enter\_building | betrete\_Gebäude | Ported | [#40](https://github.com/mdhender/cairnage/issues/40), [#72](https://github.com/mdhender/cairnage/issues/72), [#156](https://github.com/mdhender/cairnage/issues/156), [#157](https://github.com/mdhender/cairnage/issues/157), [#158](https://github.com/mdhender/cairnage/issues/158), [#159](https://github.com/mdhender/cairnage/issues/159) |
 | ENTH / BEST | enter\_habitation | betrete\_Stadt | Ported, always fails | [#95](https://github.com/mdhender/cairnage/issues/95), [#96](https://github.com/mdhender/cairnage/issues/96) |
@@ -100,27 +100,27 @@ The executor type is the catalog's; a ported order may accept fewer kinds of exe
 | FIND | find | finde | Ported | [#105](https://github.com/mdhender/cairnage/issues/105), [#152](https://github.com/mdhender/cairnage/issues/152) |
 | FOR / NAHR | forage | sammle\_Nahrung | Ported | [#124](https://github.com/mdhender/cairnage/issues/124), [#126](https://github.com/mdhender/cairnage/issues/126), [#142](https://github.com/mdhender/cairnage/issues/142) |
 | FREE / FREI | free | lasse\_frei | No-op | [#181](https://github.com/mdhender/cairnage/issues/181) |
-| HIRE / HEUE | hire | heuer\_an | Ported | [#58](https://github.com/mdhender/cairnage/issues/58), [#64](https://github.com/mdhender/cairnage/issues/64), [#127](https://github.com/mdhender/cairnage/issues/127), [#163](https://github.com/mdhender/cairnage/issues/163), [#167](https://github.com/mdhender/cairnage/issues/167) |
+| HIRE / HEUE | hire | heuer\_an | Ported | [#58](https://github.com/mdhender/cairnage/issues/58), [#64](https://github.com/mdhender/cairnage/issues/64), [#127](https://github.com/mdhender/cairnage/issues/127), [#163](https://github.com/mdhender/cairnage/issues/163), [#167](https://github.com/mdhender/cairnage/issues/167), [#206](https://github.com/mdhender/cairnage/issues/206) |
 | KIDN / ENTF | kidnap | entführe | No-op | [#181](https://github.com/mdhender/cairnage/issues/181) |
 | MARK | market\_prices | Marktpreise | Ported | [#104](https://github.com/mdhender/cairnage/issues/104), [#128](https://github.com/mdhender/cairnage/issues/128) |
 | MOV / BEW | move | bewege | Ported | [#83](https://github.com/mdhender/cairnage/issues/83), [#113](https://github.com/mdhender/cairnage/issues/113), [#114](https://github.com/mdhender/cairnage/issues/114), [#115](https://github.com/mdhender/cairnage/issues/115), [#116](https://github.com/mdhender/cairnage/issues/116), [#117](https://github.com/mdhender/cairnage/issues/117), [#118](https://github.com/mdhender/cairnage/issues/118), [#119](https://github.com/mdhender/cairnage/issues/119), [#129](https://github.com/mdhender/cairnage/issues/129), [#130](https://github.com/mdhender/cairnage/issues/130), [#131](https://github.com/mdhender/cairnage/issues/131), [#132](https://github.com/mdhender/cairnage/issues/132), [#133](https://github.com/mdhender/cairnage/issues/133), [#134](https://github.com/mdhender/cairnage/issues/134), [#135](https://github.com/mdhender/cairnage/issues/135), [#136](https://github.com/mdhender/cairnage/issues/136), [#137](https://github.com/mdhender/cairnage/issues/137) |
 | MOVT / BEWZ | move\_to | bewege\_zu | Ported | [#83](https://github.com/mdhender/cairnage/issues/83), [#114](https://github.com/mdhender/cairnage/issues/114), [#115](https://github.com/mdhender/cairnage/issues/115), [#116](https://github.com/mdhender/cairnage/issues/116), [#117](https://github.com/mdhender/cairnage/issues/117), [#118](https://github.com/mdhender/cairnage/issues/118), [#129](https://github.com/mdhender/cairnage/issues/129), [#130](https://github.com/mdhender/cairnage/issues/130), [#131](https://github.com/mdhender/cairnage/issues/131), [#133](https://github.com/mdhender/cairnage/issues/133), [#134](https://github.com/mdhender/cairnage/issues/134), [#135](https://github.com/mdhender/cairnage/issues/135), [#136](https://github.com/mdhender/cairnage/issues/136), [#137](https://github.com/mdhender/cairnage/issues/137) |
 | ODDJ / ARBT | odd\_jobs | Gelegenheitsarbeiten | Ported, partly fails | [#84](https://github.com/mdhender/cairnage/issues/84) |
 | PLND | plunder | plündern | No-op | [#181](https://github.com/mdhender/cairnage/issues/181) |
-| QUQU / AUFT | query\_quest | erfrage\_Auftrag | Not ported | – |
+| QUQU / AUFT | query\_quest | erfrage\_Auftrag | Ported, always fails | [#95](https://github.com/mdhender/cairnage/issues/95), [#203](https://github.com/mdhender/cairnage/issues/203) |
 | REST / RUHE | rest | ruhe | Ported | [#30](https://github.com/mdhender/cairnage/issues/30), [#38](https://github.com/mdhender/cairnage/issues/38), [#39](https://github.com/mdhender/cairnage/issues/39), [#40](https://github.com/mdhender/cairnage/issues/40), [#42](https://github.com/mdhender/cairnage/issues/42) |
 | RSC / RETT | rescue | rette | No-op | [#181](https://github.com/mdhender/cairnage/issues/181) |
-| RVKN / ERWI | reveal\_knowledge | erzähle\_Wissen | Not ported | – |
-| SEDC / VRFÜ | seduce | verführe | Not ported | – |
+| RVKN / ERWI | reveal\_knowledge | erzähle\_Wissen | Ported, always fails | [#95](https://github.com/mdhender/cairnage/issues/95), [#203](https://github.com/mdhender/cairnage/issues/203), [#205](https://github.com/mdhender/cairnage/issues/205) |
+| SEDC / VRFÜ | seduce | verführe | Ported, always fails | [#95](https://github.com/mdhender/cairnage/issues/95), [#203](https://github.com/mdhender/cairnage/issues/203) |
 | SELL / VERK | sell | verkaufe | Ported | [#88](https://github.com/mdhender/cairnage/issues/88), [#89](https://github.com/mdhender/cairnage/issues/89), [#90](https://github.com/mdhender/cairnage/issues/90), [#91](https://github.com/mdhender/cairnage/issues/91), [#92](https://github.com/mdhender/cairnage/issues/92), [#111](https://github.com/mdhender/cairnage/issues/111), [#112](https://github.com/mdhender/cairnage/issues/112), [#128](https://github.com/mdhender/cairnage/issues/128) |
-| SEND | send\_message | sende\_Nachricht | Not ported | – |
+| SEND | send\_message | sende\_Nachricht | Ported | [#200](https://github.com/mdhender/cairnage/issues/200), [#201](https://github.com/mdhender/cairnage/issues/201), [#202](https://github.com/mdhender/cairnage/issues/202) |
 | SPAC / SPAK | special\_action | spezielle\_Aktion | Ported | [#188](https://github.com/mdhender/cairnage/issues/188), [#189](https://github.com/mdhender/cairnage/issues/189) |
 | SPSO / TESO | split\_soldier\_unit | teile\_Soldateneinheit | Not ported, no VBA routine | – |
 | SPY / SPIO | spy | spioniere | No-op | [#181](https://github.com/mdhender/cairnage/issues/181) |
 | STEL | steal | stehle | No-op | [#181](https://github.com/mdhender/cairnage/issues/181), [#182](https://github.com/mdhender/cairnage/issues/182) |
 | STRP / PLGF | strip\_prisoner | plündere\_Gefangene | No-op | [#181](https://github.com/mdhender/cairnage/issues/181) |
 | TEAC / LEHR | teach | lehre | Ported, partly fails | [#169](https://github.com/mdhender/cairnage/issues/169), [#170](https://github.com/mdhender/cairnage/issues/170), [#171](https://github.com/mdhender/cairnage/issues/171) |
-| THRT / DROH | threaten | bedrohe | Not ported | – |
+| THRT / DROH | threaten | bedrohe | Ported, always fails | [#95](https://github.com/mdhender/cairnage/issues/95), [#203](https://github.com/mdhender/cairnage/issues/203) |
 | TRN | train | trainiere | Ported, partly fails | [#169](https://github.com/mdhender/cairnage/issues/169), [#170](https://github.com/mdhender/cairnage/issues/170), [#171](https://github.com/mdhender/cairnage/issues/171) |
 | TRWO / BEWU | treat\_wounds | behandle\_Wunden | Ported, always fails | [#168](https://github.com/mdhender/cairnage/issues/168) |
 | VBUI / BGEB | visit\_building | besuche\_Gebäude | Ported, always fails | [#95](https://github.com/mdhender/cairnage/issues/95), [#159](https://github.com/mdhender/cairnage/issues/159) |
@@ -452,7 +452,9 @@ Open issues: [#82](https://github.com/mdhender/cairnage/issues/82), [#107](https
 
 ### BFR / FRND: befriend / freunde\_an
 
-**Not ported.**
+**Ported, always fails.**
+After the preparation days, every order stops at the search for the target, so nothing happens and no further time is used.
+The checks before the search still apply and report their own failures.
 
 ```text
 befriend(<character>,<target character>[,<preparation days>,<urgent?>,<bribe amount>])
@@ -462,9 +464,13 @@ freunde_an(<Charakter>,<betroffener Charakter>[,<Vorbereitungstage>,<dringlich?>
 Optional leading date offset, retries, repeats.
 Costs 1 line.
 
+Open issues: [#95](https://github.com/mdhender/cairnage/issues/95), [#203](https://github.com/mdhender/cairnage/issues/203).
+
 ### BRB / BST: bribe / besteche
 
-**Not ported.**
+**Ported, always fails.**
+After the preparation days, every order stops at the search for the target, so nothing happens and no further time is used.
+The checks before the search still apply and report their own failures.
 
 ```text
 bribe(<character>,<target character>[,<preparation days>,<urgent?>,<bribe amount>])
@@ -473,6 +479,8 @@ besteche(<Charakter>,<betroffener Charakter>[,<Vorbereitungstage>,<dringlich?>,<
 
 Optional leading date offset, retries, repeats.
 Costs 1 line.
+
+Open issues: [#95](https://github.com/mdhender/cairnage/issues/95), [#203](https://github.com/mdhender/cairnage/issues/203).
 
 ### BUY / KAUF: buy / kaufe
 
@@ -539,7 +547,7 @@ rede_mit(<Charakter>[,<Zielcharakter>,<Ausführungstage>,<dringlich?>,<zeige Id-
 Optional leading date offset, retries, repeats.
 Costs 1 line.
 
-Open issues: [#101](https://github.com/mdhender/cairnage/issues/101), [#106](https://github.com/mdhender/cairnage/issues/106), [#109](https://github.com/mdhender/cairnage/issues/109), [#125](https://github.com/mdhender/cairnage/issues/125), [#165](https://github.com/mdhender/cairnage/issues/165).
+Open issues: [#101](https://github.com/mdhender/cairnage/issues/101), [#106](https://github.com/mdhender/cairnage/issues/106), [#109](https://github.com/mdhender/cairnage/issues/109), [#125](https://github.com/mdhender/cairnage/issues/125), [#165](https://github.com/mdhender/cairnage/issues/165), [#206](https://github.com/mdhender/cairnage/issues/206).
 
 ### CHRT / KART: chart / kartografiere
 
@@ -558,7 +566,9 @@ Open issues: [#151](https://github.com/mdhender/cairnage/issues/151).
 
 ### CLRW / FORB: claim\_reward / fordere\_Belohnung
 
-**Not ported.**
+**Ported, always fails.**
+Without all four arguments the order aborts with an error before it starts.
+With them, it stops at the search for the target, so no reward is ever paid.
 
 ```text
 claim_reward(<char./group>,<target character or building>[,<deed>,<character to deliver>,<give items even if incomplete?>])
@@ -568,9 +578,13 @@ fordere_Belohnung(<Char./Gruppe>,<Zielcharakter oder -gebäude>[,<Tat>,<abzulief
 Optional leading date offset, retries, repeats.
 Costs 1 line.
 
+Open issues: [#95](https://github.com/mdhender/cairnage/issues/95), [#203](https://github.com/mdhender/cairnage/issues/203), [#204](https://github.com/mdhender/cairnage/issues/204).
+
 ### CONV / ÜBZG: convince / überzeuge
 
-**Not ported.**
+**Ported, always fails.**
+After the preparation days, every order stops at the search for the target, so nothing happens and no further time is used.
+The checks before the search still apply and report their own failures.
 
 ```text
 convince(<character>,<target character>[,<preparation days>,<urgent?>,<bribe amount>])
@@ -579,6 +593,8 @@ convince(<character>,<target character>[,<preparation days>,<urgent?>,<bribe amo
 
 Optional leading date offset, retries, repeats.
 Costs 1 line.
+
+Open issues: [#95](https://github.com/mdhender/cairnage/issues/95), [#203](https://github.com/mdhender/cairnage/issues/203).
 
 ### CRIT / FEGG: craft\_item / fertige\_Gegenstand
 
@@ -620,7 +636,7 @@ entlasse(<Charakter>,<betroffener Charakter>[,<Vorbereitungstage>,<dringlich?>])
 Optional leading date offset, retries.
 Costs 1 line.
 
-Open issues: [#64](https://github.com/mdhender/cairnage/issues/64).
+Open issues: [#64](https://github.com/mdhender/cairnage/issues/64), [#206](https://github.com/mdhender/cairnage/issues/206).
 
 ### DITM / ZGEG: destroy\_item / zerstöre\_Gegenstand
 
@@ -855,7 +871,7 @@ heuer_an(<Charakter>[,<betroffener Charakter>,<Vorbereitungstage>,<dringlich?>,<
 Optional leading date offset, retries.
 Costs 1 line.
 
-Open issues: [#58](https://github.com/mdhender/cairnage/issues/58), [#64](https://github.com/mdhender/cairnage/issues/64), [#127](https://github.com/mdhender/cairnage/issues/127), [#163](https://github.com/mdhender/cairnage/issues/163), [#167](https://github.com/mdhender/cairnage/issues/167).
+Open issues: [#58](https://github.com/mdhender/cairnage/issues/58), [#64](https://github.com/mdhender/cairnage/issues/64), [#127](https://github.com/mdhender/cairnage/issues/127), [#163](https://github.com/mdhender/cairnage/issues/163), [#167](https://github.com/mdhender/cairnage/issues/167), [#206](https://github.com/mdhender/cairnage/issues/206).
 
 ### KIDN / ENTF: kidnap / entführe
 
@@ -947,7 +963,8 @@ Costs 1 line.
 
 ### QUQU / AUFT: query\_quest / erfrage\_Auftrag
 
-**Not ported.**
+**Ported, always fails.**
+Every order with a target stops at the search for the target, so no quest is ever given.
 
 ```text
 query_quest(<char./group>,<target character or building>[,<quest>])
@@ -956,6 +973,8 @@ erfrage_Auftrag(<Char./Gruppe>,<Zielcharakter oder -gebäude>[,<Auftrag>])
 
 Optional leading date offset, retries.
 Costs 1 line.
+
+Open issues: [#95](https://github.com/mdhender/cairnage/issues/95), [#203](https://github.com/mdhender/cairnage/issues/203).
 
 ### REST / RUHE: rest / ruhe
 
@@ -988,7 +1007,9 @@ Costs 1 line.
 
 ### RVKN / ERWI: reveal\_knowledge / erzähle\_Wissen
 
-**Not ported.**
+**Ported, always fails.**
+A target character or building of another position is refused and the order disappears from your report, because its text is missing.
+Otherwise, after the preparation days, every order stops at the search for the target.
 
 ```text
 reveal_knowledge(<character>,<target character or building>[,<preparation days>,<urgent?>,<keyword>])
@@ -998,9 +1019,13 @@ erzähle_Wissen(<Charakter>,<Zielcharakter oder -gebäude>[,<Vorbereitungstage>,
 Optional leading date offset, retries, repeats.
 Costs 1 line.
 
+Open issues: [#95](https://github.com/mdhender/cairnage/issues/95), [#203](https://github.com/mdhender/cairnage/issues/203), [#205](https://github.com/mdhender/cairnage/issues/205).
+
 ### SEDC / VRFÜ: seduce / verführe
 
-**Not ported.**
+**Ported, always fails.**
+After the preparation days, every order stops at the search for the target, so nothing happens and no further time is used.
+The checks before the search still apply and report their own failures.
 
 ```text
 seduce(<character>,<target character>[,<preparation days>,<urgent?>,<money amount>,<only for enjoyment?>])
@@ -1009,6 +1034,8 @@ verführe(<Charakter>,<betroffener Charakter>[,<Vorbereitungstage>,<dringlich?>,
 
 Optional leading date offset, retries, repeats.
 Costs 1 line.
+
+Open issues: [#95](https://github.com/mdhender/cairnage/issues/95), [#203](https://github.com/mdhender/cairnage/issues/203).
 
 ### SELL / VERK: sell / verkaufe
 
@@ -1027,7 +1054,10 @@ Open issues: [#88](https://github.com/mdhender/cairnage/issues/88), [#89](https:
 
 ### SEND: send\_message / sende\_Nachricht
 
-**Not ported.**
+**Ported.**
+Writing takes about half an hour and the messenger costs about 2 shillings; the letter arrives after a delay that grows with the distance.
+A seal is used whenever its character is with the writer, whatever their position, and otherwise left off without a word.
+In the wilderness a heraldry test decides whether the letter gets away at all, and from a dungeon no letter can be sent.
 
 ```text
 send_message(<character>,<target>,<message>[,<seal of character>,[<send without seal?>])
@@ -1036,6 +1066,8 @@ sende_Nachricht(<Charakter>,<Ziel>,<persönliche Nachricht>[,<Siegel von Charakt
 
 Optional leading date offset, retries.
 Costs 1 line.
+
+Open issues: [#200](https://github.com/mdhender/cairnage/issues/200), [#201](https://github.com/mdhender/cairnage/issues/201), [#202](https://github.com/mdhender/cairnage/issues/202).
 
 ### SPAC / SPAK: special\_action / spezielle\_Aktion
 
@@ -1124,7 +1156,9 @@ Open issues: [#169](https://github.com/mdhender/cairnage/issues/169), [#170](htt
 
 ### THRT / DROH: threaten / bedrohe
 
-**Not ported.**
+**Ported, always fails.**
+After the preparation days, every order stops at the search for the target, so nothing happens and no further time is used.
+The checks before the search still apply and report their own failures.
 
 ```text
 threaten(<character>,<target character>[,<preparation days>,<urgent?>,<money amount>])
@@ -1133,6 +1167,8 @@ bedrohe(<Charakter>,<betroffener Charakter>[,<Vorbereitungstage>,<dringlich?>,<G
 
 Optional leading date offset, retries, repeats.
 Costs 1 line.
+
+Open issues: [#95](https://github.com/mdhender/cairnage/issues/95), [#203](https://github.com/mdhender/cairnage/issues/203).
 
 ### TRN: train / trainiere
 

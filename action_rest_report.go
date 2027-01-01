@@ -96,8 +96,10 @@ func (s *simulation) fancyDate(ctx context.Context, date int) (string, string, e
 var restVerb = regexp.MustCompile(`<#[2] "([^"]*)"(?:,"([^"]*)")?>`)
 
 func (s *simulation) restReport(ctx context.Context, o executionOrder, r *orderResult, id int, en, de string, amount int) error {
-	if r.report == 0 || id == 68 {
-		if err := s.restLink(ctx, o, r, id != 68); err != nil {
+	// Texts 68 and 69 reject an object of another position and unlink the
+	// executor from the report.
+	if r.report == 0 || id == 68 || id == 69 {
+		if err := s.restLink(ctx, o, r, id != 68 && id != 69); err != nil {
 			return err
 		}
 	}

@@ -8,7 +8,7 @@ Beta players can only use what's listed here, so this reference shows, for every
 The summary tables give the quick answer; the details after them give the full syntax.
 
 | Status | Count | Meaning |
-| --- | --- | --- |
+| ----- | ----- | ------- |
 | Ported | 22 | Runs as the original does, bugs included |
 | Ported, partly fails | 9 | Some forms or options fail the way they did in the original |
 | Ported, always fails | 8 | Compiles and queues, but a legacy bug stops every attempt |

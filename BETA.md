@@ -160,7 +160,7 @@ All six move files arrived unchanged with zero syntax errors.
 Each completed world passed both SQLite checks.
 
 | Day | Outdoor party | Town character |
-| --- | --- | --- |
+| --- | ------------- | -------------- |
 | 226 | Checked travel gear and eastward route | Checked funds and supplies |
 | 231 | Equipped, moved east, foraged and formed a group | Earned money, bought timber and failed to secure a longer school visit |
 | 236 | Returned west using the reported group ID and rested on success | Found the school, failed to recruit and gained XP despite a training error |
@@ -200,7 +200,7 @@ Charting fails (#151), and searches may need repeating (#105).
 Attacks, tactics, plunder, dungeons and crimes don't run this round: they cost their lines and report that they aren't available (#181).
 Spells don't run either: `cast_spell` and `cast_item_spell` cost their lines and report the same (#207).
 Warrants, soldier unit orders and calls to arms don't run either (#176 to #180).
-Each start has 3 men-at-arms in their own group with about two months of food; your brief names them, and `split_soldier_unit` on them reports that it isn't available.
+Each start has two units of men-at-arms in their own group with about two months of food; your brief names them, and `split_soldier_unit` or `combine_soldier_units` on them reports that it isn't available.
 Keep your starting brief for local targets.
 
 Queued orders keep running until you revoke them.

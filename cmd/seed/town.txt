@@ -1,6 +1,6 @@
 ; Chrysidion's market stocks timber (#3). Stay in town.
-; Your 3 men-at-arms (so#100102) wait in town in group g#100202 with
-; their own food. Soldier unit orders aren't available this round.
+; Your men-at-arms, 3 in so#100102 and 2 in so#100104, wait in town in
+; group g#100202 with their own food. Soldier unit orders aren't available this round.
 ; Training can block later orders even after you earn XP.
 ; Instead of training, you can try the public school of life and
 ; a local independent recruit. Both can refuse. To try them, replace

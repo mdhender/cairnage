@@ -33,11 +33,17 @@ type SeedCharacter struct {
 	Soldiers            *SeedSoldiers `json:",omitempty"`
 }
 
-// SeedSoldiers garrisons one soldier unit at the start in its own group.
+// SeedSoldiers garrisons soldier units at the start in their own group.
 // The character leads the group without joining it, so the character's
 // own orders are unchanged. Food is stored with the group.
 type SeedSoldiers struct {
-	ID, Group, Type, Amount, Food int
+	Group, Food int
+	Units       []SeedUnit
+}
+
+// SeedUnit is one soldier unit the character owns.
+type SeedUnit struct {
+	ID, Type, Amount int
 }
 
 var seedLogin = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9]{0,11}$`)
@@ -200,16 +206,9 @@ func (p SeedPosition) createCharacter(ctx context.Context, tx *sql.Tx, c SeedCha
 	return nil
 }
 
-func (p SeedPosition) createSoldiers(ctx context.Context, tx *sql.Tx, c SeedCharacter, u SeedSoldiers) error {
-	if u.ID <= 0 || u.Group <= 0 || u.Amount <= 0 || u.Food < 0 {
-		return errors.New("invalid soldier unit")
-	}
-	var valid bool
-	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM tkey_soldier_type WHERE id_soldier_type=?1 AND ?1>0)`, u.Type).Scan(&valid); err != nil {
-		return err
-	}
-	if !valid {
-		return errors.New("unknown soldier type")
+func (p SeedPosition) createSoldiers(ctx context.Context, tx *sql.Tx, c SeedCharacter, g SeedSoldiers) error {
+	if g.Group <= 0 || g.Food < 0 || len(g.Units) == 0 {
+		return errors.New("invalid garrison")
 	}
 	// A town group has no map or coordinates.
 	world := 10
@@ -218,16 +217,28 @@ func (p SeedPosition) createSoldiers(ctx context.Context, tx *sql.Tx, c SeedChar
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO tkey_group(id_group,fi_leading_character,fi_parent_group,fi_habitation,fi_map,fi_x_coord,fi_y_coord,
 	 ds_group_name,ds_group_name_german,cf_ordering_game_position,cf_ordering_game,cf_physical_game) VALUES(?,?,0,?,?,?,?,?,?,?,10,10)`,
-		u.Group, c.ID, p.Town, world, p.X, p.Y, c.Name+"'s soldiers", c.Name+"s Soldaten", p.ID); err != nil {
+		g.Group, c.ID, p.Town, world, p.X, p.Y, c.Name+"'s soldiers", c.Name+"s Soldaten", p.ID); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO tkey_soldier_unit(id_soldier_unit,fi_group,fi_soldier_type,fi_owning_character,dl_amount) VALUES(?,?,?,?,?)`,
-		u.ID, u.Group, u.Type, c.ID, u.Amount); err != nil {
-		return err
+	for _, u := range g.Units {
+		if u.ID <= 0 || u.Amount <= 0 {
+			return errors.New("invalid soldier unit")
+		}
+		var valid bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM tkey_soldier_type WHERE id_soldier_type=?1 AND ?1>0)`, u.Type).Scan(&valid); err != nil {
+			return err
+		}
+		if !valid {
+			return errors.New("unknown soldier type")
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO tkey_soldier_unit(id_soldier_unit,fi_group,fi_soldier_type,fi_owning_character,dl_amount) VALUES(?,?,?,?,?)`,
+			u.ID, g.Group, u.Type, c.ID, u.Amount); err != nil {
+			return err
+		}
 	}
-	if u.Food == 0 {
+	if g.Food == 0 {
 		return nil
 	}
-	_, err := tx.ExecContext(ctx, `INSERT INTO trel_group_x_item(fi_group,fi_item,dl_amount) VALUES(?,2,?)`, u.Group, u.Food)
+	_, err := tx.ExecContext(ctx, `INSERT INTO trel_group_x_item(fi_group,fi_item,dl_amount) VALUES(?,2,?)`, g.Group, g.Food)
 	return err
 }

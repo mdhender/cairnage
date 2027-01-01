@@ -74,7 +74,7 @@ func TestSeedWorld(t *testing.T) {
 	// Each garrison stays where its leader starts, outside the leader's own orders.
 	checkValue(t, world, `SELECT group_concat(u.id_soldier_unit||'/'||u.dl_amount||'/'||u.fi_owning_character||'/'||g.cf_ordering_game_position||'/'||g.fi_habitation||'/'||g.fi_map||'/'||g.fi_x_coord||'/'||g.fi_y_coord||'/'||x.dl_amount,';' ORDER BY u.id_soldier_unit)
 	 FROM tkey_soldier_unit u JOIN tkey_group g ON g.id_group=u.fi_group AND g.fi_leading_character=u.fi_owning_character JOIN trel_group_x_item x ON x.fi_group=g.id_group AND x.fi_item=2 WHERE u.id_soldier_unit>0`,
-		"100101/3/100001/21/0/10/20/10/210;100102/3/100002/22/90004/0/0/0/210")
+		"100101/3/100001/21/0/10/20/10/350;100102/3/100002/22/90004/0/0/0/350;100103/2/100001/21/0/10/20/10/350;100104/2/100002/22/90004/0/0/0/350")
 	checkValue(t, world, `SELECT count(*) FROM tkey_character WHERE fi_group IN (100201,100202) OR fi_soul_in_group IN (100201,100202)`, "0")
 	checkValue(t, db, `SELECT count(*) FROM tkey_Spielteilnehmer`, "0")
 	for name, change := range map[string]func(*SeedPosition){
@@ -84,10 +84,10 @@ func TestSeedWorld(t *testing.T) {
 		"other player's weapon": func(p *SeedPosition) { p.Characters[0].TravelWeapon = 145 },
 		"duplicate character":   func(p *SeedPosition) { p.Characters[1].ID = 100001 },
 		"unknown soldier type": func(p *SeedPosition) {
-			p.Characters[0].Soldiers = &SeedSoldiers{ID: 100102, Group: 100202, Type: 11, Amount: 3}
+			p.Characters[0].Soldiers = &SeedSoldiers{Group: 100203, Units: []SeedUnit{{ID: 100105, Type: 11, Amount: 3}}}
 		},
 		"duplicate soldiers": func(p *SeedPosition) {
-			p.Characters[0].Soldiers = &SeedSoldiers{ID: 100101, Group: 100202, Type: 10, Amount: 3}
+			p.Characters[0].Soldiers = &SeedSoldiers{Group: 100203, Units: []SeedUnit{{ID: 100101, Type: 10, Amount: 3}}}
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

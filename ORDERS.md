@@ -1,6 +1,6 @@
 # Cairnage order reference
 
-Cairnage 0.35.0-alpha runs 54 of the 97 orders in the February 2008 catalog, and 18 of those 54 never succeed because of bugs in the original.
+Cairnage 0.36.0-alpha runs 54 of the 97 orders in the February 2008 catalog, and 18 of those 54 never succeed because of bugs in the original.
 Another 22 orders compile but do nothing in this round: combat, dungeons, crimes, magic, warrants and soldier units.
 It also accepts all 9 conditional expressions and 10 of the 12 compiler controls (the other two are `;` comments, which are stripped, and `list`, which is rejected).
 

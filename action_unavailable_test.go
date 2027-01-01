@@ -161,3 +161,57 @@ end_Mys()`})
 			"CAIS (cast_item_spell) isn't available in this round.|ZAGS (Zaubergegenstand) ist in dieser Runde nicht verfügbar.;"+
 			"CASP (cast_spell) isn't available in this round.|ZASP (Zauberspruch) ist in dieser Runde nicht verfügbar.")
 }
+
+// #176 to #180: the orders without wrappers compile with their catalog
+// syntax, including CWAR without a catalog routine and CALL without an
+// executor, then finish like the other no-ops.
+func TestUnavailableOrdersWithoutWrappers(t *testing.T) {
+	s := restSimulation(t, unavailableFixture+`
+ INSERT INTO tfix_order(id_order_code,id_order_code_german,ds_order_name,ds_order_name_german,ds_basic_routine,dd_line_cost,
+ db_date_parameter,db_retry_parameter,db_repeat_parameter,db_executor_parameter,db_parallel_execution) VALUES
+ ('CWAR','ESTB','create_warrant','erstelle_Steckbrief',NULL,1,1,1,0,1,1),
+ ('SPSO','TESO','split_soldier_unit','teile_Soldateneinheit','myr_SPlit_SOldier_unit',1,1,1,1,1,1),
+ ('TRSO','ÜBSO','transfer_soldier_unit','übergebe_Soldateneinheit','myr_TRansfer_SOldier_unit',1,1,1,0,1,1),
+ ('COSO','VESO','combine_soldier_units','vereinige_Soldateneinheiten','myr_COmbine_SOldier_units',1,1,1,0,1,1),
+ ('CALL','MOBI','call_to_arms','Mobilmachung','myr_CALL_to_arms',1,1,1,0,0,1);`)
+	inbox := writeMoves(t, map[string]string{"move.txt": `begin_Mys(7,11,pilot,31,Orchid)
+create_warrant("c#21","c#23","Rivermark",0,1,"theft",50)
+split_soldier_unit("so#51",2,"g#31")
+transfer_soldier_unit("so#51","Watch",yes)
+combine_soldier_units("so#51","so#52")
+call_to_arms("Rivermark",10)
+create_warrant("c#21","c#23","Rivermark",0,1)
+split_soldier_unit("so#51",0)
+transfer_soldier_unit("so#51","zz#31")
+call_to_arms("zz#4")
+call_to_arms("Rivermark",-5)
+end_Mys()`})
+	if err := CompileMoves(t.Context(), s.db, 7, inbox, filepath.Join(t.TempDir(), "checkpoint")); err != nil {
+		t.Fatal(err)
+	}
+	checkValue(t, s.db, `SELECT group_concat(ds_order_line||'/'||printf('%g',dd_line_cost),';' ORDER BY id_order_to_be_executed) FROM tdta_order_to_be_executed`,
+		`myr_Create_WARrant('c#21','c#23','Rivermark',0,1,'theft',50)/1;myr_SPlit_SOldier_unit('so#51',2,'g#31')/1;`+
+			`myr_TRansfer_SOldier_unit('so#51','Watch','yes')/1;myr_COmbine_SOldier_units('so#51','so#52')/1;myr_CALL_to_arms('Rivermark',10)/1`)
+	checkValue(t, s.db, `SELECT dl_last_move_syntax_errors FROM tkey_Mystic_Realms_position WHERE id_position=11`, "5")
+	if _, err := s.db.ExecContext(t.Context(), `UPDATE tdta_order_to_be_executed SET dl_module_day=13`); err != nil {
+		t.Fatal(err)
+	}
+	skip := []string{"tdta_order_to_be_executed", "tdta_report", "trel_report_x_character", "trel_report_x_group", "tdta_simulation_log", "tdta_simulation_process", "tkey_Mystic_Realms_game", "sqlite_sequence"}
+	before := tableDump(t, s.db, skip...)
+	if err := s.executeOrders(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if after := tableDump(t, s.db, skip...); after != before {
+		t.Fatalf("world changed:\n%s\n---\n%s", before, after)
+	}
+	checkValue(t, s.db, `SELECT group_concat(fi_order_execution_status||'/'||dl_repeats_left,';' ORDER BY id_order_to_be_executed) FROM tdta_order_to_be_executed`, "5/0;5/0;5/0;5/0;5/0")
+	// CALL has no executor and runs first with a positional report; soldier
+	// reports go to the unit's group.
+	checkValue(t, s.db, `SELECT group_concat(coalesce(c.fi_character,g.fi_group,'-')||' '||dm_text||'|'||dm_text_german,';' ORDER BY id_report) FROM tdta_report
+ LEFT JOIN trel_report_x_character c ON c.fi_report=id_report LEFT JOIN trel_report_x_group g ON g.fi_report=id_report WHERE fi_player_position=11 AND dm_text LIKE '%this round.'`,
+		"- CALL (call_to_arms) isn't available in this round.|MOBI (Mobilmachung) ist in dieser Runde nicht verfügbar.;"+
+			"21 CWAR (create_warrant) isn't available in this round.|ESTB (erstelle_Steckbrief) ist in dieser Runde nicht verfügbar.;"+
+			"32 SPSO (split_soldier_unit) isn't available in this round.|TESO (teile_Soldateneinheit) ist in dieser Runde nicht verfügbar.;"+
+			"32 TRSO (transfer_soldier_unit) isn't available in this round.|ÜBSO (übergebe_Soldateneinheit) ist in dieser Runde nicht verfügbar.;"+
+			"32 COSO (combine_soldier_units) isn't available in this round.|VESO (vereinige_Soldateneinheiten) ist in dieser Runde nicht verfügbar.")
+}

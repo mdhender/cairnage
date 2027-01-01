@@ -170,8 +170,14 @@ func (s *simulation) compileLine(ctx context.Context, m *playerMove, c catalog, 
 	}
 	if !d.executor {
 		// myr_REvoke_All_Orders starts its parameters one slot earlier.
-		if !action.params(args[min(o.runtime, len(args)):]) {
+		params := args[min(o.runtime, len(args)):]
+		if !action.params(params) {
 			return o, false, nil
+		}
+		if d.code == "CALL" && len(params) > 0 {
+			if valid, err := s.validObjectPrefix(ctx, params[0], m.german); err != nil || !valid {
+				return o, false, err
+			}
 		}
 		return s.finishLine(o, d, args, line), true, nil
 	}
@@ -222,9 +228,9 @@ func (s *simulation) compileLine(ctx context.Context, m *playerMove, c catalog, 
 		}
 	case "FIND", "EXAB", "EXAH", "VBUI", "VTAV", "ENTB", "HIRE", "DISM", "SWPG", "SEFG", "APLD", "TRWO",
 		"ATK", "PLND", "EXDU", "ARR", "ASS", "CAPT", "FREE", "KIDN", "RSC", "SPY", "STRP",
-		"BFR", "CONV", "SEDC", "BRB", "THRT", "RVKN", "CAIS":
+		"BFR", "CONV", "SEDC", "BRB", "THRT", "RVKN", "CAIS", "TRSO", "COSO":
 		targets = params[:min(1, len(params))]
-	case "TACT":
+	case "TACT", "SPSO":
 		targets = params[min(1, len(params)):min(2, len(params))]
 	case "STEL": // Each amount followed by another parameter is a name (#182).
 		targets = params[:min(1, len(params))]
@@ -233,7 +239,7 @@ func (s *simulation) compileLine(ctx context.Context, m *playerMove, c catalog, 
 				targets = append(targets, params[i])
 			}
 		}
-	case "TRN", "ADTY", "QUQU":
+	case "TRN", "ADTY", "QUQU", "CWAR":
 		targets = params[:min(2, len(params))]
 	case "CLRW":
 		targets = params[:min(3, len(params))]

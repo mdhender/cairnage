@@ -126,6 +126,9 @@ func (s *simulation) compileMoves(ctx context.Context, inbox, backup string) err
 			rows.Close()
 			return err
 		}
+		if d.routine == "" { // CWAR has no catalog routine (#176).
+			d.routine = playerActions[d.code].routine
+		}
 		c[d.code] = d
 	}
 	if err := rows.Err(); err != nil {

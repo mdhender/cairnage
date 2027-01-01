@@ -1,7 +1,7 @@
 # Cairnage order reference
 
-Cairnage 0.33.0-alpha runs 54 of the 97 orders in the February 2008 catalog, and 18 of those 54 never succeed because of bugs in the original.
-Another 17 combat, dungeon, criminal and magic orders compile but do nothing in this round.
+Cairnage 0.34.0-alpha runs 54 of the 97 orders in the February 2008 catalog, and 18 of those 54 never succeed because of bugs in the original.
+Another 22 orders compile but do nothing in this round: combat, dungeons, crimes, magic, warrants and soldier units.
 It also accepts all 9 conditional expressions and 10 of the 12 compiler controls (the other two are `;` comments, which are stripped, and `list`, which is rejected).
 
 Beta players can only use what's listed here, so this reference shows, for every catalog entry, its code, English and German syntax, whether it runs, and the open issues that affect it.
@@ -12,8 +12,7 @@ The summary tables give the quick answer; the details after them give the full s
 | Ported | 23 | Runs as the original does, bugs included |
 | Ported, partly fails | 13 | Some forms or options fail the way they did in the original |
 | Ported, always fails | 18 | Compiles and queues, but a legacy bug stops every attempt |
-| No-op | 17 | Compiles and costs its lines, but reports that it isn't available this round |
-| Not ported, no VBA routine | 5 | The recovered source has no routine to port |
+| No-op | 22 | Compiles and costs its lines, but reports that it isn't available this round |
 | Supported / stripped / not supported | 19 / 1 / 1 | Compiler controls and expressions |
 
 ## Writing an order
@@ -82,7 +81,7 @@ The executor type is the catalog's; a ported order may accept fewer kinds of exe
 | CLRW / FORB | claim\_reward | fordere\_Belohnung | Ported, always fails | [#95](https://github.com/mdhender/cairnage/issues/95), [#203](https://github.com/mdhender/cairnage/issues/203), [#204](https://github.com/mdhender/cairnage/issues/204) |
 | CONV / ÜBZG | convince | überzeuge | Ported, always fails | [#95](https://github.com/mdhender/cairnage/issues/95), [#203](https://github.com/mdhender/cairnage/issues/203) |
 | CRIT / FEGG | craft\_item | fertige\_Gegenstand | Ported, always fails | [#93](https://github.com/mdhender/cairnage/issues/93), [#138](https://github.com/mdhender/cairnage/issues/138), [#139](https://github.com/mdhender/cairnage/issues/139), [#143](https://github.com/mdhender/cairnage/issues/143) |
-| CWAR / ESTB | create\_warrant | erstelle\_Steckbrief | Not ported, no VBA routine | – |
+| CWAR / ESTB | create\_warrant | erstelle\_Steckbrief | No-op | [#176](https://github.com/mdhender/cairnage/issues/176) |
 | DISM / ENTL | dismiss | entlasse | Ported | [#64](https://github.com/mdhender/cairnage/issues/64), [#206](https://github.com/mdhender/cairnage/issues/206) |
 | DITM / ZGEG | destroy\_item | zerstöre\_Gegenstand | Ported | [#146](https://github.com/mdhender/cairnage/issues/146) |
 | ENTB / BEGE | enter\_building | betrete\_Gebäude | Ported | [#40](https://github.com/mdhender/cairnage/issues/40), [#72](https://github.com/mdhender/cairnage/issues/72), [#156](https://github.com/mdhender/cairnage/issues/156), [#157](https://github.com/mdhender/cairnage/issues/157), [#158](https://github.com/mdhender/cairnage/issues/158), [#159](https://github.com/mdhender/cairnage/issues/159) |
@@ -114,7 +113,7 @@ The executor type is the catalog's; a ported order may accept fewer kinds of exe
 | SELL / VERK | sell | verkaufe | Ported | [#88](https://github.com/mdhender/cairnage/issues/88), [#89](https://github.com/mdhender/cairnage/issues/89), [#90](https://github.com/mdhender/cairnage/issues/90), [#91](https://github.com/mdhender/cairnage/issues/91), [#92](https://github.com/mdhender/cairnage/issues/92), [#111](https://github.com/mdhender/cairnage/issues/111), [#112](https://github.com/mdhender/cairnage/issues/112), [#128](https://github.com/mdhender/cairnage/issues/128) |
 | SEND | send\_message | sende\_Nachricht | Ported | [#200](https://github.com/mdhender/cairnage/issues/200), [#201](https://github.com/mdhender/cairnage/issues/201), [#202](https://github.com/mdhender/cairnage/issues/202) |
 | SPAC / SPAK | special\_action | spezielle\_Aktion | Ported | [#188](https://github.com/mdhender/cairnage/issues/188), [#189](https://github.com/mdhender/cairnage/issues/189) |
-| SPSO / TESO | split\_soldier\_unit | teile\_Soldateneinheit | Not ported, no VBA routine | – |
+| SPSO / TESO | split\_soldier\_unit | teile\_Soldateneinheit | No-op | [#177](https://github.com/mdhender/cairnage/issues/177) |
 | SPY / SPIO | spy | spioniere | No-op | [#181](https://github.com/mdhender/cairnage/issues/181) |
 | STEL | steal | stehle | No-op | [#181](https://github.com/mdhender/cairnage/issues/181), [#182](https://github.com/mdhender/cairnage/issues/182) |
 | STRP / PLGF | strip\_prisoner | plündere\_Gefangene | No-op | [#181](https://github.com/mdhender/cairnage/issues/181) |
@@ -131,9 +130,9 @@ The executor type is the catalog's; a ported order may accept fewer kinds of exe
 | -------------- | ------- | ------ | ------ | ----------- |
 | ADTY / APFL | assign\_duty | auferlege\_Pflicht | Ported, always fails | [#95](https://github.com/mdhender/cairnage/issues/95), [#196](https://github.com/mdhender/cairnage/issues/196) |
 | APLD / BEAN | appoint\_leader | bestimme\_Anführer | Ported | [#162](https://github.com/mdhender/cairnage/issues/162) |
-| CALL / MOBI | call\_to\_arms | Mobilmachung | Not ported, no VBA routine | – |
+| CALL / MOBI | call\_to\_arms | Mobilmachung | No-op | [#180](https://github.com/mdhender/cairnage/issues/180) |
 | CGRP / EGRP | create\_group | erschaffe\_Gruppe | Ported, partly fails | [#98](https://github.com/mdhender/cairnage/issues/98), [#99](https://github.com/mdhender/cairnage/issues/99), [#103](https://github.com/mdhender/cairnage/issues/103) |
-| COSO / VESO | combine\_soldier\_units | vereinige\_Soldateneinheiten | Not ported, no VBA routine | – |
+| COSO / VESO | combine\_soldier\_units | vereinige\_Soldateneinheiten | No-op | [#179](https://github.com/mdhender/cairnage/issues/179) |
 | DGRP / LGRP | dissolve\_group | löse\_Gruppe\_auf | Ported | [#166](https://github.com/mdhender/cairnage/issues/166) |
 | JOGR / TGRU | join\_group | trete\_Gruppe\_bei | Ported, partly fails | [#100](https://github.com/mdhender/cairnage/issues/100), [#103](https://github.com/mdhender/cairnage/issues/103) |
 | LEGR / VGRU | leave\_group | verlasse\_Gruppe | Ported | [#97](https://github.com/mdhender/cairnage/issues/97), [#103](https://github.com/mdhender/cairnage/issues/103) |
@@ -148,7 +147,7 @@ The executor type is the catalog's; a ported order may accept fewer kinds of exe
 | SWPG / WEOB | switch\_parent\_group | wechsle\_Obergruppe | Ported | [#102](https://github.com/mdhender/cairnage/issues/102), [#164](https://github.com/mdhender/cairnage/issues/164) |
 | TACT / TAKT | set\_tactic | bestimme\_Taktik | No-op | [#181](https://github.com/mdhender/cairnage/issues/181) |
 | TRIT / ÜBGE | transfer\_item | übergebe\_Gegenstand | Ported | [#120](https://github.com/mdhender/cairnage/issues/120), [#121](https://github.com/mdhender/cairnage/issues/121), [#122](https://github.com/mdhender/cairnage/issues/122), [#126](https://github.com/mdhender/cairnage/issues/126), [#147](https://github.com/mdhender/cairnage/issues/147) |
-| TRSO / ÜBSO | transfer\_soldier\_unit | übergebe\_Soldateneinheit | Not ported, no VBA routine | – |
+| TRSO / ÜBSO | transfer\_soldier\_unit | übergebe\_Soldateneinheit | No-op | [#178](https://github.com/mdhender/cairnage/issues/178) |
 
 ## Syntax and details
 
@@ -616,7 +615,9 @@ Open issues: [#93](https://github.com/mdhender/cairnage/issues/93), [#138](https
 
 ### CWAR / ESTB: create\_warrant / erstelle\_Steckbrief
 
-**Not ported, no VBA routine.**
+**No-op this round.**
+It compiles and charges its line cost, then finishes unsuccessfully on its first attempt without using time and reports that it isn't available in this round ([#176](https://github.com/mdhender/cairnage/issues/176)).
+The 2008 source has no player routine for it, so the compiler checks the catalog syntax.
 
 ```text
 create_warrant(<character>,<target>,<region>,<number of minor offenses>,<number of major offenses>,<offence description>,<bounty>[,<player's order?>,<bounty variation>])
@@ -1092,7 +1093,9 @@ Open issues: [#188](https://github.com/mdhender/cairnage/issues/188), [#189](htt
 
 ### SPSO / TESO: split\_soldier\_unit / teile\_Soldateneinheit
 
-**Not ported, no VBA routine.**
+**No-op this round.**
+It compiles and charges its line cost, then finishes unsuccessfully on its first attempt without using time and reports that it isn't available in this round ([#177](https://github.com/mdhender/cairnage/issues/177)).
+The 2008 source has no player routine for it, so the compiler checks the catalog syntax.
 
 ```text
 split_soldier_unit(<soldier unit>,<amount to split off>[,<group to transfer to>,<urgent?>])
@@ -1270,7 +1273,9 @@ Open issues: [#162](https://github.com/mdhender/cairnage/issues/162).
 
 ### CALL / MOBI: call\_to\_arms / Mobilmachung
 
-**Not ported, no VBA routine.**
+**No-op this round.**
+It compiles and charges its line cost, then finishes unsuccessfully on its first attempt without using time and reports that it isn't available in this round ([#180](https://github.com/mdhender/cairnage/issues/180)).
+The 2008 source has no player routine for it, so the compiler checks the catalog syntax.
 
 ```text
 call_to_arms(<target estate/habitation/region>[,<troops amount>,<urgent?>])
@@ -1298,7 +1303,9 @@ Open issues: [#98](https://github.com/mdhender/cairnage/issues/98), [#99](https:
 
 ### COSO / VESO: combine\_soldier\_units / vereinige\_Soldateneinheiten
 
-**Not ported, no VBA routine.**
+**No-op this round.**
+It compiles and charges its line cost, then finishes unsuccessfully on its first attempt without using time and reports that it isn't available in this round ([#179](https://github.com/mdhender/cairnage/issues/179)).
+The 2008 source has no player routine for it, so the compiler checks the catalog syntax.
 
 ```text
 combine_soldier_units(<soldier unit>,<own soldier unit>)
@@ -1569,7 +1576,9 @@ Open issues: [#120](https://github.com/mdhender/cairnage/issues/120), [#121](htt
 
 ### TRSO / ÜBSO: transfer\_soldier\_unit / übergebe\_Soldateneinheit
 
-**Not ported, no VBA routine.**
+**No-op this round.**
+It compiles and charges its line cost, then finishes unsuccessfully on its first attempt without using time and reports that it isn't available in this round ([#178](https://github.com/mdhender/cairnage/issues/178)).
+The 2008 source has no player routine for it, so the compiler checks the catalog syntax.
 
 ```text
 transfer_soldier_unit(<soldier unit>,<target group>[,<urgent?>,<switch owner?>])

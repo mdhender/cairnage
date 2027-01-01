@@ -11,7 +11,8 @@ import (
 // Combat, dungeon and criminal orders compile with their wrappers' checks
 // (morg_player_order_code) but do nothing this round (#181): Combat_Main
 // and the criminal module reach unconditional Stops. CASP and CAIS do the
-// same (#207): both wrappers stop before the spell generator.
+// same (#207): both wrappers stop before the spell generator. CWAR, SPSO,
+// TRSO, COSO and CALL have no wrappers at all (#176 to #180).
 func init() {
 	// opt and req are Check_Parameters_Correctness with missing allowed or not.
 	opt := func(i int, zero, negative bool) func([]argument) bool {
@@ -29,7 +30,10 @@ func init() {
 		}
 		return append(checks, opt(3+flags, true, true))
 	}
-	c, cg := []int{restCharacter}, []int{restCharacter, restGroup}
+	req := func(i int, zero, negative bool) func([]argument) bool {
+		return func(a []argument) bool { return checkNumber(a, i, false, zero, negative) }
+	}
+	c, cg, s := []int{restCharacter}, []int{restCharacter, restGroup}, []int{restSoldier}
 	for code, a := range map[string]struct {
 		routine string
 		kinds   []int
@@ -71,6 +75,16 @@ func init() {
 		// later arguments are never checked (#207).
 		"CASP": {"myr_CASt_sPell", c, []func([]argument) bool{func(a []argument) bool { return !optionalMissing(a, 0) }, opt(1, true, false)}},
 		"CAIS": {"myr_CAst_Item_Spell", c, []func([]argument) bool{target(0)}},
+		// No wrapper exists for these five (#176 to #180), so their checks
+		// follow the catalog syntax. CWAR has no catalog routine either;
+		// the compiler stores it under this name.
+		"CWAR": {"myr_Create_WARrant", c, []func([]argument) bool{target(0), target(1), req(2, true, false), req(3, true, false),
+			func(a []argument) bool { return !optionalMissing(a, 4) }, req(5, true, false), flag(6), opt(7, true, false)}},
+		"SPSO": {"myr_SPlit_SOldier_unit", s, []func([]argument) bool{req(0, false, false), target(1), flag(2)}},
+		"TRSO": {"myr_TRansfer_SOldier_unit", s, []func([]argument) bool{target(0), flag(1), flag(2)}},
+		"COSO": {"myr_COmbine_SOldier_units", s, []func([]argument) bool{target(0)}},
+		// CALL has no executor; $ALL troops reads as zero.
+		"CALL": {"myr_CALL_to_arms", nil, []func([]argument) bool{target(0), opt(1, true, false), flag(2)}},
 	} {
 		playerActions[code] = playerAction{routine: a.routine, kinds: a.kinds, maxParams: -1, run: (*simulation).unavailableOrder,
 			params: func(args []argument) bool {

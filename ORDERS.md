@@ -8,7 +8,7 @@ Beta players can only use what's listed here, so this reference shows, for every
 The summary tables give the quick answer; the details after them give the full syntax.
 
 | Status | Count | Meaning |
-| ----- | ----- | ------- |
+| ------ | ----- | ------- |
 | Ported | 22 | Runs as the original does, bugs included |
 | Ported, partly fails | 13 | Some forms or options fail the way they did in the original |
 | Ported, always fails | 10 | Compiles and queues, but a legacy bug stops every attempt |
@@ -28,7 +28,8 @@ The first quoted argument that isn't a date marks the start of the order's own a
 An unsupported order or option costs the game's syntax penalty (0.1 lines in Game 10) and never enters the queue.
 An accepted order can still fail when the engine checks the actor or location.
 
-The syntax lines come straight from the catalog. `[...]` marks optional arguments and `?` marks a yes/no flag.
+The syntax lines come straight from the catalog.
+`[...]` marks optional arguments and `?` marks a yes/no flag.
 The executor type is the catalog's; a ported order may accept fewer kinds of executor, as noted in [ORDERS.md](https://github.com/mdhender/cairnage/blob/main/ORDERS.md), which also has worked examples.
 
 ## Summary by order
@@ -418,7 +419,8 @@ arrest(<char./group>,<target character>[,<preparation days>,<urgent?>,<bribe amo
 verhafte(<Char./Gruppe>,<betroffener Charakter>[,<Vorbereitungstage>,<dringlich?>,<Bestechungssumme>])
 ```
 
-Optional leading date offset, retries. Costs 1 line.
+Optional leading date offset, retries.
+Costs 1 line.
 
 ### ASS / ATT: assassinate / Attentat
 
@@ -430,7 +432,8 @@ assassinate(<character>,<target character>[,<preparation days>,<urgent?>,<enter 
 Attentat(<Charakter>,<betroffener Charakter>[,<Vorbereitungstage>,<dringlich?>,<betrete Zielgebäude?>,<Bestechungssumme>])
 ```
 
-Optional leading date offset, retries. Costs 1 line.
+Optional leading date offset, retries.
+Costs 1 line.
 
 ### ATK / ANGR: attack / greife\_an
 
@@ -442,7 +445,8 @@ attack(<char./group>,<target char./group/building/estate/habitation>[,<urgent?>,
 greife_an(<Char./Gruppe>,<Zielchar./-gruppe/-gebäude/-landgut/-stadt>[,<dringlich?>,<maximale Anzahl Gegner>,<mache Gefangene?>])
 ```
 
-Optional leading date offset, retries, repeats. Costs 1 line.
+Optional leading date offset, retries, repeats.
+Costs 1 line.
 
 Open issues: [#82](https://github.com/mdhender/cairnage/issues/82), [#107](https://github.com/mdhender/cairnage/issues/107).
 
@@ -455,7 +459,8 @@ befriend(<character>,<target character>[,<preparation days>,<urgent?>,<bribe amo
 freunde_an(<Charakter>,<betroffener Charakter>[,<Vorbereitungstage>,<dringlich?>,<Bestechungssumme>])
 ```
 
-Optional leading date offset, retries, repeats. Costs 1 line.
+Optional leading date offset, retries, repeats.
+Costs 1 line.
 
 ### BRB / BST: bribe / besteche
 
@@ -466,18 +471,21 @@ bribe(<character>,<target character>[,<preparation days>,<urgent?>,<bribe amount
 besteche(<Charakter>,<betroffener Charakter>[,<Vorbereitungstage>,<dringlich?>,<Bestechungssumme>])
 ```
 
-Optional leading date offset, retries, repeats. Costs 1 line.
+Optional leading date offset, retries, repeats.
+Costs 1 line.
 
 ### BUY / KAUF: buy / kaufe
 
-**Ported.** Running out of stock reads as running out of money.
+**Ported.**
+Running out of stock reads as running out of money.
 
 ```text
 buy(<char./group>,<amount1>,<item1>[,<max price1>,<amount2>,<item2>,<max price2>,...])
 kaufe(<Char./Gruppe>,<Menge1>,<Gegenstand1>[,<Maximalbetrag1>,<Menge2>,<Gegenstand2>,<Maximalbetrag2>,...])
 ```
 
-Optional leading date offset, retries, repeats. Costs 1 line.
+Optional leading date offset, retries, repeats.
+Costs 1 line.
 
 Open issues: [#85](https://github.com/mdhender/cairnage/issues/85), [#86](https://github.com/mdhender/cairnage/issues/86), [#87](https://github.com/mdhender/cairnage/issues/87), [#128](https://github.com/mdhender/cairnage/issues/128).
 
@@ -490,7 +498,8 @@ cast_item_spell(<character>,<item>[,<target(s)>,<urgent?>])
 Zaubergegenstand(<Charakter>,<Gegenstand>[,<Ziel(e)>,<dringender Befehl>])
 ```
 
-Optional leading date offset, retries, repeats. Costs 1 line.
+Optional leading date offset, retries, repeats.
+Costs 1 line.
 
 ### CAPT / FANG: capture / nehme\_gefangen
 
@@ -502,7 +511,8 @@ capture(<char./group>,<target character>[,<preparation days>,<urgent?>,<enter ta
 nehme_gefangen(<Char./Gruppe>,<betroffener Charakter>[,<Vorbereitungstage>,<dringlich?>,<betrete Zielgebäude?>,<Bestechungssumme>])
 ```
 
-Optional leading date offset, retries. Costs 1 line.
+Optional leading date offset, retries.
+Costs 1 line.
 
 ### CASP / ZASP: cast\_spell / Zauberspruch
 
@@ -513,7 +523,8 @@ cast_spell(<character>,<spell formula>[,<casting time>,<target(s)>,<focus item t
 Zauberspruch(<Charakter>,<Zauberformel>[,<Zauberzeit>,<Ziel(e)>,<Gegenstand als Fokus>,<Zutaten>,<benutze Aura>,<gehe unter 0% Aura>,<dringlich?>,<gewünschter Effektfaktor>])
 ```
 
-Optional leading date offset, retries, repeats. Costs 1 line.
+Optional leading date offset, retries, repeats.
+Costs 1 line.
 
 ### CHAT / REDE: chat / rede\_mit
 
@@ -525,7 +536,8 @@ chat(<character>[,<target character>,<days doing this>,<urgent?>,<print ids?>,<k
 rede_mit(<Charakter>[,<Zielcharakter>,<Ausführungstage>,<dringlich?>,<zeige Id-Nummern?>,<Stichwort1>,<Stichwort2>,...])
 ```
 
-Optional leading date offset, retries, repeats. Costs 1 line.
+Optional leading date offset, retries, repeats.
+Costs 1 line.
 
 Open issues: [#101](https://github.com/mdhender/cairnage/issues/101), [#106](https://github.com/mdhender/cairnage/issues/106), [#109](https://github.com/mdhender/cairnage/issues/109), [#125](https://github.com/mdhender/cairnage/issues/125), [#165](https://github.com/mdhender/cairnage/issues/165).
 
@@ -539,7 +551,8 @@ chart(<char./group>[,<days doing this>,<game object type1>,...])
 kartografiere(<Char./Gruppe>[,<Ausführungstage>,<Spielweltobjekttyp1>,...])
 ```
 
-Optional leading date offset, retries, repeats. Costs 1 line.
+Optional leading date offset, retries, repeats.
+Costs 1 line.
 
 Open issues: [#151](https://github.com/mdhender/cairnage/issues/151).
 
@@ -552,7 +565,8 @@ claim_reward(<char./group>,<target character or building>[,<deed>,<character to 
 fordere_Belohnung(<Char./Gruppe>,<Zielcharakter oder -gebäude>[,<Tat>,<abzuliefernder Charakter>,<überlasse Gegenstände auch bei Mißerfolg?>])
 ```
 
-Optional leading date offset, retries, repeats. Costs 1 line.
+Optional leading date offset, retries, repeats.
+Costs 1 line.
 
 ### CONV / ÜBZG: convince / überzeuge
 
@@ -563,18 +577,21 @@ convince(<character>,<target character>[,<preparation days>,<urgent?>,<bribe amo
 überzeuge(<Charakter>,<betroffener Charakter>[,<Vorbereitungstage>,<dringlich?>,<Bestechungssumme>])
 ```
 
-Optional leading date offset, retries, repeats. Costs 1 line.
+Optional leading date offset, retries, repeats.
+Costs 1 line.
 
 ### CRIT / FEGG: craft\_item / fertige\_Gegenstand
 
-**Ported, always fails.** Ordinary recipes fail because the original first looks up variation zero.
+**Ported, always fails.**
+Ordinary recipes fail because the original first looks up variation zero.
 
 ```text
 craft_item(<char./group>,<amount>,<item>[,<days doing this>,<variation>])
 fertige_Gegenstand(<Char./Gruppe>,<Summe>,<Gegenstand>[,<Ausführungstage>,<Variante>])
 ```
 
-Optional leading date offset, retries, repeats. Costs 1 line.
+Optional leading date offset, retries, repeats.
+Costs 1 line.
 
 Open issues: [#93](https://github.com/mdhender/cairnage/issues/93), [#138](https://github.com/mdhender/cairnage/issues/138), [#139](https://github.com/mdhender/cairnage/issues/139), [#143](https://github.com/mdhender/cairnage/issues/143).
 
@@ -587,7 +604,8 @@ create_warrant(<character>,<target>,<region>,<number of minor offenses>,<number 
 erstelle_Steckbrief(<Charakter>,<Ziel>,<Region>,<Anzahl der geringeren Vergehen>,<Anzahl der größeren Vergehen>,<Beschreibung der Vergehen>,<Kopfgeld>[,<Spielerbefehl?>,<Variation des Kopfgeldes>])
 ```
 
-Optional leading date offset, retries. Costs 1 line.
+Optional leading date offset, retries.
+Costs 1 line.
 
 ### DISM / ENTL: dismiss / entlasse
 
@@ -599,7 +617,8 @@ dismiss(<character>,<target character>[,<preparation days>,<urgent?>])
 entlasse(<Charakter>,<betroffener Charakter>[,<Vorbereitungstage>,<dringlich?>])
 ```
 
-Optional leading date offset, retries. Costs 1 line.
+Optional leading date offset, retries.
+Costs 1 line.
 
 Open issues: [#64](https://github.com/mdhender/cairnage/issues/64).
 
@@ -613,7 +632,8 @@ destroy_item(<char./group>,<amount1>,<item1>[,<amount2>,<item2>,...])
 zerstöre_Gegenstand(<Char./Gruppe>,<Menge1>,<Gegenstand1>[,<Menge2>,<Gegenstand2>,...])
 ```
 
-Optional leading date offset, retries. Costs 1 line.
+Optional leading date offset, retries.
+Costs 1 line.
 
 Open issues: [#146](https://github.com/mdhender/cairnage/issues/146).
 
@@ -627,7 +647,8 @@ enter_building(<char./group>,<target building>[,<urgent?>])
 betrete_Gebäude(<Char./Gruppe>,<Zielgebäude>[,<dringlich?>])
 ```
 
-Optional leading date offset, retries. Costs 1 line.
+Optional leading date offset, retries.
+Costs 1 line.
 
 Open issues: [#40](https://github.com/mdhender/cairnage/issues/40), [#72](https://github.com/mdhender/cairnage/issues/72), [#156](https://github.com/mdhender/cairnage/issues/156), [#157](https://github.com/mdhender/cairnage/issues/157), [#158](https://github.com/mdhender/cairnage/issues/158), [#159](https://github.com/mdhender/cairnage/issues/159).
 
@@ -641,7 +662,8 @@ enter_habitation(<char./group>,<target habitation>[,<hide undesirable items?>,<p
 betrete_Stadt(<Char./Gruppe>,<Zielstadt>[,<verstecke unerwünschte Gegenstände?>,<zahle Zoll?>,<Bestechungssumme für Zollbeamte>,<verstecke Waren vor Zoll?>,<Bestechungssumme für Eintritt>,<notfalls hineinschleichen?>,<notfalls hineinkämpfen?>,<kämpfe bei Festnahme?>,<dringlich?>])
 ```
 
-Optional leading date offset, retries. Costs 1 line.
+Optional leading date offset, retries.
+Costs 1 line.
 
 Open issues: [#95](https://github.com/mdhender/cairnage/issues/95), [#96](https://github.com/mdhender/cairnage/issues/96).
 
@@ -655,7 +677,8 @@ equip(<character>,<combat equipment?>[,<clinch weapon>,<melee weapon>,<secondary
 ausrüste(<Charakter>,<Kampfausrüstung?>[,<Handgemengewaffe>,<Nahkampfwaffe>,<Nebenwaffe>,<Entfernungswaffe>,<Reittier>,<Rüstungsgegenstand1>,<Rüstungsgegenstand2>,...])
 ```
 
-Optional leading date offset, retries. Costs 1 line.
+Optional leading date offset, retries.
+Costs 1 line.
 
 Open issues: [#140](https://github.com/mdhender/cairnage/issues/140), [#141](https://github.com/mdhender/cairnage/issues/141), [#145](https://github.com/mdhender/cairnage/issues/145).
 
@@ -669,7 +692,8 @@ escape(<character>[,<preparation days>,<urgent?>,<bribe amount>])
 entkomme(<Charakter>[,<Vorbereitungstage>,<dringlich?>,<Bestechungssumme>])
 ```
 
-Optional leading date offset, retries. Costs 1 line.
+Optional leading date offset, retries.
+Costs 1 line.
 
 ### EXAB / UTGB: examine\_building / untersuche\_Gebäude
 
@@ -681,7 +705,8 @@ examine_building(<char./group>[,<target building>])
 untersuche_Gebäude(<Char./Gruppe>[,<Zielgebäude>])
 ```
 
-Optional leading date offset, retries, repeats. Costs 1 line.
+Optional leading date offset, retries, repeats.
+Costs 1 line.
 
 Open issues: [#95](https://github.com/mdhender/cairnage/issues/95), [#148](https://github.com/mdhender/cairnage/issues/148).
 
@@ -695,7 +720,8 @@ examine_habitation(<char./group>[,<target habitation>])
 untersuche_Stadt(<Char./Gruppe>[,<Zielstadt>])
 ```
 
-Optional leading date offset, retries, repeats. Costs 1 line.
+Optional leading date offset, retries, repeats.
+Costs 1 line.
 
 Open issues: [#95](https://github.com/mdhender/cairnage/issues/95).
 
@@ -709,7 +735,8 @@ examine_item(<character>,<target item>[,<detailed?>])
 untersuche_Gegenstand(<Charakter>,<Zielgegenstand>[,<detailliert?>])
 ```
 
-Optional leading date offset, retries, repeats. Costs 1 line.
+Optional leading date offset, retries, repeats.
+Costs 1 line.
 
 Open issues: [#149](https://github.com/mdhender/cairnage/issues/149), [#150](https://github.com/mdhender/cairnage/issues/150).
 
@@ -723,7 +750,8 @@ explore_dungeon(<char./group>,<target dungeon>[,<days>,<exit if time expires?>,<
 erforsche_Verlies(<Char./Gruppe>,<Zielverlies>[,<Tage>,<Verlies verlassen nach Zeitlimit?>,<höchste Gefahrenstufe>,<Unterhaltungen möglich?>,<Schätze stehlen?>,<Meucheln?>,<Primärziel>,<Primäres Objekt>,<Sekundäres Ziel>,<Sekundäres Objekt>,<kurzer Bericht?>])
 ```
 
-Optional leading date offset, retries. Costs 1 line.
+Optional leading date offset, retries.
+Costs 1 line.
 
 ### EXIB / VEGE: exit\_building / verlasse\_Gebäude
 
@@ -735,7 +763,8 @@ exit_building(<char./group>[,<target building>,<urgent?>])
 verlasse_Gebäude(<Char./Gruppe>[,<Zielgebäude>,<dringlich?>])
 ```
 
-Optional leading date offset, retries. Costs 1 line.
+Optional leading date offset, retries.
+Costs 1 line.
 
 Open issues: [#155](https://github.com/mdhender/cairnage/issues/155), [#158](https://github.com/mdhender/cairnage/issues/158).
 
@@ -749,7 +778,8 @@ exit_dungeon(<char./group>)
 verlasse_Verlies(<Char./Gruppe>)
 ```
 
-Optional leading date offset, retries. Costs 1 line.
+Optional leading date offset, retries.
+Costs 1 line.
 
 ### EXIH / VEST: exit\_habitation / verlasse\_Stadt
 
@@ -761,35 +791,40 @@ exit_habitation(<char./group>[,<urgent?>,<bribe amount to avoid tolls>,<sneak if
 verlasse_Stadt(<Char./Gruppe>[,<dringlich?>,<Bestechungssumme zur Zollvermeidung>,<schleiche falls Ausgang verwehrt?>,<kämpfe falls Ausgang verwehrt?>,<durch Hafen verlassen?>])
 ```
 
-Optional leading date offset, retries. Costs 1 line.
+Optional leading date offset, retries.
+Costs 1 line.
 
 Open issues: [#95](https://github.com/mdhender/cairnage/issues/95), [#96](https://github.com/mdhender/cairnage/issues/96).
 
 ### FIND: find / finde
 
 **Ported.**
-Searches may need repeating because found locations are not always saved. Soldier executors compile but cannot act.
+Searches may need repeating because found locations are not always saved.
+Soldier executors compile but cannot act.
 
 ```text
 find(<char./group>,<target>[,<preparation days>,<search in habitations?>,<search in dungeons?>,<search in buildings?>])
 finde(<Char./Gruppe>,<Ziel>[,<Vorbereitungstage>,<suche in Städten?>,<suche in Verliesen?>,<suche in Gebäuden?>])
 ```
 
-Optional leading date offset, retries. Costs 1 line.
+Optional leading date offset, retries.
+Costs 1 line.
 
 Open issues: [#105](https://github.com/mdhender/cairnage/issues/105), [#152](https://github.com/mdhender/cairnage/issues/152).
 
 ### FOR / NAHR: forage / sammle\_Nahrung
 
 **Ported.**
-Outdoors only. Soldiers in the group and direct subgroups take part; followers may refuse.
+Outdoors only.
+Soldiers in the group and direct subgroups take part; followers may refuse.
 
 ```text
 forage(<char./group>[,<days doing this>,<urgent?>,<forage fields?>,<only legal game?>])
 sammle_Nahrung(<Char./Gruppe>[,<Ausführungstage>,<dringlich?>,<ernte Felder ab?>,<nur legales Wild?>])
 ```
 
-Optional leading date offset, retries, repeats. Costs 1 line.
+Optional leading date offset, retries, repeats.
+Costs 1 line.
 
 Open issues: [#124](https://github.com/mdhender/cairnage/issues/124), [#126](https://github.com/mdhender/cairnage/issues/126), [#142](https://github.com/mdhender/cairnage/issues/142).
 
@@ -803,19 +838,22 @@ free(<character>,<target character or group>[,<urgent?>])
 lasse_frei(<Charakter>,<Zielcharakter oder -gruppe>[,<dringlich?>])
 ```
 
-Optional leading date offset, retries. Costs 1 line.
+Optional leading date offset, retries.
+Costs 1 line.
 
 ### HIRE / HEUE: hire / heuer\_an
 
 **Ported.**
-Offers an existing character monthly pay. Generating a recruit by class is not supported.
+Offers an existing character monthly pay.
+Generating a recruit by class is not supported.
 
 ```text
 hire(<character>[,<target character>,<preparation days>,<urgent?>,<money amount>,<character class>,<character class level>])
 heuer_an(<Charakter>[,<betroffener Charakter>,<Vorbereitungstage>,<dringlich?>,<Geldbetrag>,<Charakterklasse>,<Charakterklassenstufe>])
 ```
 
-Optional leading date offset, retries. Costs 1 line.
+Optional leading date offset, retries.
+Costs 1 line.
 
 Open issues: [#58](https://github.com/mdhender/cairnage/issues/58), [#64](https://github.com/mdhender/cairnage/issues/64), [#127](https://github.com/mdhender/cairnage/issues/127), [#163](https://github.com/mdhender/cairnage/issues/163), [#167](https://github.com/mdhender/cairnage/issues/167).
 
@@ -829,7 +867,8 @@ kidnap(<char./group>,<target character>[,<preparation days>,<urgent?>,<enter tar
 entführe(<Char./Gruppe>,<betroffener Charakter>[,<Vorbereitungstage>,<dringlich?>,<betrete Zielgebäude?>,<Bestechungssumme>])
 ```
 
-Optional leading date offset, retries. Costs 1 line.
+Optional leading date offset, retries.
+Costs 1 line.
 
 ### MARK: market\_prices / Marktpreise
 
@@ -841,35 +880,40 @@ market_prices(<char./group>)
 Marktpreise(<Char./Gruppe>)
 ```
 
-Optional leading date offset, retries, repeats. Costs 1 line.
+Optional leading date offset, retries, repeats.
+Costs 1 line.
 
 Open issues: [#104](https://github.com/mdhender/cairnage/issues/104), [#128](https://github.com/mdhender/cairnage/issues/128).
 
 ### MOV / BEW: move / bewege
 
 **Ported.**
-Compass steps 1 (north) to 8 (northwest), continued over later days. Fords, tolls and special passages are not enforced.
+Compass steps 1 (north) to 8 (northwest), continued over later days.
+Fords, tolls and special passages are not enforced.
 
 ```text
 move(<char./group>,<step directions>[,<minimum speed>,<travel mode>,<enforce travel mode?>,<night travel?>,<prefer downstream?>,<prefer left stream?>,<use roads?>,<pay tolls?>])
 bewege(<Char./Gruppe>,<Bewegungsrichtungen>[,<Minimalgeschwindigkeit>,<Fortbewegungsart>,<erzwinge Bewegungsart?>,<Nachtreise?>,<bevorzuge stromabwärts?>,<bevorzuge linken Flußarm?>,<benutze Straßen?>,<zahle Zoll?>])
 ```
 
-Optional leading date offset, retries. Costs 1 line.
+Optional leading date offset, retries.
+Costs 1 line.
 
 Open issues: [#83](https://github.com/mdhender/cairnage/issues/83), [#113](https://github.com/mdhender/cairnage/issues/113), [#114](https://github.com/mdhender/cairnage/issues/114), [#115](https://github.com/mdhender/cairnage/issues/115), [#116](https://github.com/mdhender/cairnage/issues/116), [#117](https://github.com/mdhender/cairnage/issues/117), [#118](https://github.com/mdhender/cairnage/issues/118), [#119](https://github.com/mdhender/cairnage/issues/119), [#129](https://github.com/mdhender/cairnage/issues/129), [#130](https://github.com/mdhender/cairnage/issues/130), [#131](https://github.com/mdhender/cairnage/issues/131), [#132](https://github.com/mdhender/cairnage/issues/132), [#133](https://github.com/mdhender/cairnage/issues/133), [#134](https://github.com/mdhender/cairnage/issues/134), [#135](https://github.com/mdhender/cairnage/issues/135), [#136](https://github.com/mdhender/cairnage/issues/136), [#137](https://github.com/mdhender/cairnage/issues/137).
 
 ### MOVT / BEWZ: move\_to / bewege\_zu
 
 **Ported.**
-Straight-line travel to coordinates or to your own character, group or soldier unit. Settlements, buildings, dungeons and estates are not valid targets.
+Straight-line travel to coordinates or to your own character, group or soldier unit.
+Settlements, buildings, dungeons and estates are not valid targets.
 
 ```text
 move_to(<char./group>,<target>[,<minimum speed>,<travel mode>,<enforce travel mode?>,<night travel?>,<prefer downstream?>,<prefer left stream?>,<use roads?>,<pay tolls?>])
 bewege_zu(<Char./Gruppe>,<Ziel>[,<Minimalgeschwindigkeit>,<Fortbewegungsart>,<erzwinge Bewegungsart?>,<Nachtreise?>,<bevorzuge stromabwärts?>,<bevorzuge linken Flußarm?>,<benutze Straßen?>,<zahle Zoll?>])
 ```
 
-Optional leading date offset, retries. Costs 1 line.
+Optional leading date offset, retries.
+Costs 1 line.
 
 Open issues: [#83](https://github.com/mdhender/cairnage/issues/83), [#114](https://github.com/mdhender/cairnage/issues/114), [#115](https://github.com/mdhender/cairnage/issues/115), [#116](https://github.com/mdhender/cairnage/issues/116), [#117](https://github.com/mdhender/cairnage/issues/117), [#118](https://github.com/mdhender/cairnage/issues/118), [#129](https://github.com/mdhender/cairnage/issues/129), [#130](https://github.com/mdhender/cairnage/issues/130), [#131](https://github.com/mdhender/cairnage/issues/131), [#133](https://github.com/mdhender/cairnage/issues/133), [#134](https://github.com/mdhender/cairnage/issues/134), [#135](https://github.com/mdhender/cairnage/issues/135), [#136](https://github.com/mdhender/cairnage/issues/136), [#137](https://github.com/mdhender/cairnage/issues/137).
 
@@ -883,7 +927,8 @@ odd_jobs(<character>[,<days>,<accept illegal job?>,<urgent?>])
 Gelegenheitsarbeiten(<Charakter>[,<Tage>,<auch illegale Jobs?>,<dringlich?>])
 ```
 
-Optional leading date offset, retries, repeats. Costs 1 line.
+Optional leading date offset, retries, repeats.
+Costs 1 line.
 
 Open issues: [#84](https://github.com/mdhender/cairnage/issues/84).
 
@@ -897,7 +942,8 @@ plunder(<char./group/soldier unit>,<target char./group/building/estate/habitatio
 plündern(<Char./Gruppe/Soldateneinheit>,<target char./group/building/estate/habitation>,<days doing this>[,<urgent?>,<make prisoners?>])
 ```
 
-Optional leading date offset, retries, repeats. Costs 1 line.
+Optional leading date offset, retries, repeats.
+Costs 1 line.
 
 ### QUQU / AUFT: query\_quest / erfrage\_Auftrag
 
@@ -908,19 +954,22 @@ query_quest(<char./group>,<target character or building>[,<quest>])
 erfrage_Auftrag(<Char./Gruppe>,<Zielcharakter oder -gebäude>[,<Auftrag>])
 ```
 
-Optional leading date offset, retries. Costs 1 line.
+Optional leading date offset, retries.
+Costs 1 line.
 
 ### REST / RUHE: rest / ruhe
 
 **Ported.**
-Recovers freshness for characters, groups and soldier units. Does not deduct the requested time.
+Recovers freshness for characters, groups and soldier units.
+Does not deduct the requested time.
 
 ```text
 rest(<char./group/soldier unit>[,<days>])
 ruhe(<Char./Gruppe/Soldateneinheit>[,<Tage>])
 ```
 
-Optional leading date offset, retries, repeats. Costs 1 line.
+Optional leading date offset, retries, repeats.
+Costs 1 line.
 
 Open issues: [#30](https://github.com/mdhender/cairnage/issues/30), [#38](https://github.com/mdhender/cairnage/issues/38), [#39](https://github.com/mdhender/cairnage/issues/39), [#40](https://github.com/mdhender/cairnage/issues/40), [#42](https://github.com/mdhender/cairnage/issues/42).
 
@@ -934,7 +983,8 @@ rescue(<char./group>,<target character>[,<preparation days>,<urgent?>,<enter tar
 rette(<Char./Gruppe>,<betroffener Charakter>[,<Vorbereitungstage>,<dringlich?>,<betrete Zielgebäude?>,<Bestechungssumme>])
 ```
 
-Optional leading date offset, retries. Costs 1 line.
+Optional leading date offset, retries.
+Costs 1 line.
 
 ### RVKN / ERWI: reveal\_knowledge / erzähle\_Wissen
 
@@ -945,7 +995,8 @@ reveal_knowledge(<character>,<target character or building>[,<preparation days>,
 erzähle_Wissen(<Charakter>,<Zielcharakter oder -gebäude>[,<Vorbereitungstage>,<dringlich?>,<Stichwort>])
 ```
 
-Optional leading date offset, retries, repeats. Costs 1 line.
+Optional leading date offset, retries, repeats.
+Costs 1 line.
 
 ### SEDC / VRFÜ: seduce / verführe
 
@@ -956,7 +1007,8 @@ seduce(<character>,<target character>[,<preparation days>,<urgent?>,<money amoun
 verführe(<Charakter>,<betroffener Charakter>[,<Vorbereitungstage>,<dringlich?>,<Geldbetrag>,<nur zum Spaß?>])
 ```
 
-Optional leading date offset, retries, repeats. Costs 1 line.
+Optional leading date offset, retries, repeats.
+Costs 1 line.
 
 ### SELL / VERK: sell / verkaufe
 
@@ -968,7 +1020,8 @@ sell(<char./group>,<amount1>,<item1>[,<minimum price1>,<amount2>,<item2>,<minimu
 verkaufe(<Char./Gruppe>,<Menge1>,<Gegenstand1>[,<Mindestpreis1>,<Menge2>,<Gegenstand2>,<Mindestpreis2>,...])
 ```
 
-Optional leading date offset, retries, repeats. Costs 1 line.
+Optional leading date offset, retries, repeats.
+Costs 1 line.
 
 Open issues: [#88](https://github.com/mdhender/cairnage/issues/88), [#89](https://github.com/mdhender/cairnage/issues/89), [#90](https://github.com/mdhender/cairnage/issues/90), [#91](https://github.com/mdhender/cairnage/issues/91), [#92](https://github.com/mdhender/cairnage/issues/92), [#111](https://github.com/mdhender/cairnage/issues/111), [#112](https://github.com/mdhender/cairnage/issues/112), [#128](https://github.com/mdhender/cairnage/issues/128).
 
@@ -981,7 +1034,8 @@ send_message(<character>,<target>,<message>[,<seal of character>,[<send without 
 sende_Nachricht(<Charakter>,<Ziel>,<persönliche Nachricht>[,<Siegel von Charakter>,<Senden ohne Siegel?>])
 ```
 
-Optional leading date offset, retries. Costs 1 line.
+Optional leading date offset, retries.
+Costs 1 line.
 
 ### SPAC / SPAK: special\_action / spezielle\_Aktion
 
@@ -996,7 +1050,8 @@ special_action(<game world object>,<description>)
 spezielle_Aktion(<Spielweltobjekt>,<Beschreibung>)
 ```
 
-Optional leading date offset, retries, repeats. Costs 1 line.
+Optional leading date offset, retries, repeats.
+Costs 1 line.
 
 Open issues: [#188](https://github.com/mdhender/cairnage/issues/188), [#189](https://github.com/mdhender/cairnage/issues/189).
 
@@ -1009,7 +1064,8 @@ split_soldier_unit(<soldier unit>,<amount to split off>[,<group to transfer to>,
 teile_Soldateneinheit(<Soldateneinheit>,<Anzahl abzutrennen>[,<Platzierungsgruppe>,<dringlich?>])
 ```
 
-Optional leading date offset, retries, repeats. Costs 1 line.
+Optional leading date offset, retries, repeats.
+Costs 1 line.
 
 ### SPY / SPIO: spy / spioniere
 
@@ -1021,7 +1077,8 @@ spy(<character>,<target>[,<preparation days>,<urgent?>,<enter target?>,<bribe am
 spioniere(<Charakter>,<betrete Zielgebäude>[,<Vorbereitungstage>,<dringlich?>,<betrete Zielgebäude?>,<Bestechungssumme>,<Spionageziel1>,<Spionageziel2>,...])
 ```
 
-Optional leading date offset, retries, repeats. Costs 1 line.
+Optional leading date offset, retries, repeats.
+Costs 1 line.
 
 ### STEL: steal / stehle
 
@@ -1034,7 +1091,8 @@ steal(<character>,<target>[,<preparation days>,<urgent?>,<bribe amount>,<amount>
 stehle(<Charakter>,<Ziel>[,<Vorbereitungstage>,<dringlich?>,<Bestechungsgeld>,<Menge>,<Gegenstand>])
 ```
 
-Optional leading date offset, retries, repeats. Costs 1 line.
+Optional leading date offset, retries, repeats.
+Costs 1 line.
 
 ### STRP / PLGF: strip\_prisoner / plündere\_Gefangene
 
@@ -1046,7 +1104,8 @@ strip_prisoner(<char./group>,<target character or group>)
 plündere_Gefangene(<Char./Gruppe>,<Zielcharakter oder -gruppe>)
 ```
 
-Optional leading date offset, retries. Costs 1 line.
+Optional leading date offset, retries.
+Costs 1 line.
 
 ### TEAC / LEHR: teach / lehre
 
@@ -1058,7 +1117,8 @@ teach(<character>,<skill or language>[,<days>,<salary>,<pupil number restriction
 lehre(<Charakter>,<Fertigkeit oder Sprache>[,<Vorbereitungstage>,<Lohn>,<Beschränkung der Schüleranzahl>,<Schüler1>,<Schüler2>,...])
 ```
 
-Optional leading date offset, retries, repeats. Costs 1 line.
+Optional leading date offset, retries, repeats.
+Costs 1 line.
 
 Open issues: [#169](https://github.com/mdhender/cairnage/issues/169), [#170](https://github.com/mdhender/cairnage/issues/170), [#171](https://github.com/mdhender/cairnage/issues/171).
 
@@ -1071,7 +1131,8 @@ threaten(<character>,<target character>[,<preparation days>,<urgent?>,<money amo
 bedrohe(<Charakter>,<betroffener Charakter>[,<Vorbereitungstage>,<dringlich?>,<Geldbetrag>])
 ```
 
-Optional leading date offset, retries, repeats. Costs 1 line.
+Optional leading date offset, retries, repeats.
+Costs 1 line.
 
 ### TRN: train / trainiere
 
@@ -1083,7 +1144,8 @@ train(<char./group/soldier unit>,<skill or language>[,<teacher>,<training days>,
 trainiere(<Char./Gruppe/Soldateneinheit>,<Fertigkeit oder Sprache>[,<Lehrer>,<Trainingstage>,<als reine Trainingstage?>,<maximaler Lohn>])
 ```
 
-Optional leading date offset, retries, repeats. Costs 1 line.
+Optional leading date offset, retries, repeats.
+Costs 1 line.
 
 Open issues: [#169](https://github.com/mdhender/cairnage/issues/169), [#170](https://github.com/mdhender/cairnage/issues/170), [#171](https://github.com/mdhender/cairnage/issues/171).
 
@@ -1097,21 +1159,24 @@ treat_wounds(<character>,<target character or group>[,<days doing this>])
 behandle_Wunden(<Charakter>,<Zielcharakter oder -gruppe>[,<Ausführungstage>])
 ```
 
-Optional leading date offset, retries, repeats. Costs 1 line.
+Optional leading date offset, retries, repeats.
+Costs 1 line.
 
 Open issues: [#168](https://github.com/mdhender/cairnage/issues/168).
 
 ### VBUI / BGEB: visit\_building / besuche\_Gebäude
 
 **Ported, always fails.**
-Direct visits fail the location check before any service or fee. Use ENTB instead.
+Direct visits fail the location check before any service or fee.
+Use ENTB instead.
 
 ```text
 visit_building(<char./group>,<target building>[,<days doing this>,<urgent?>,<demand magic service?>,<money amount>])
 besuche_Gebäude(<Char./Gruppe>,<Zielgebäude>[,<Ausführungstage>,<dringlich?>,<verlange magischen Dienst?>,<Geldbetrag>])
 ```
 
-Optional leading date offset, retries, repeats. Costs 1 line.
+Optional leading date offset, retries, repeats.
+Costs 1 line.
 
 Open issues: [#95](https://github.com/mdhender/cairnage/issues/95), [#159](https://github.com/mdhender/cairnage/issues/159).
 
@@ -1125,7 +1190,8 @@ visit_taverns(<char./group>[,<target tavern>,<days doing this>,<urgent?>,<money 
 besuche_Tavernen(<Char./Gruppe>[,<bestimmte Taverne>,<Ausführungstage>,<dringlich?>,<Geldbetrag>,<Gerüchtebedeutung>])
 ```
 
-Optional leading date offset, retries, repeats. Costs 1 line.
+Optional leading date offset, retries, repeats.
+Costs 1 line.
 
 Open issues: [#153](https://github.com/mdhender/cairnage/issues/153), [#160](https://github.com/mdhender/cairnage/issues/160), [#161](https://github.com/mdhender/cairnage/issues/161).
 
@@ -1143,7 +1209,8 @@ assign_duty(<char./group>,<target>,<duty type>[,<follow target?>])
 auferlege_Pflicht(<Char./Gruppe>,<Ziel>,<Pflichttyp>[,<folge Ziel?>])
 ```
 
-Optional leading date offset, retries. Costs 1 line.
+Optional leading date offset, retries.
+Costs 1 line.
 
 Open issues: [#95](https://github.com/mdhender/cairnage/issues/95), [#196](https://github.com/mdhender/cairnage/issues/196).
 
@@ -1157,7 +1224,8 @@ appoint_leader(<group>,<new leading character>[,<urgent?>])
 bestimme_Anführer(<Gruppe>,<neuer Anführer>[,<dringlich?>])
 ```
 
-Optional leading date offset, retries. Costs 1 line.
+Optional leading date offset, retries.
+Costs 1 line.
 
 Open issues: [#162](https://github.com/mdhender/cairnage/issues/162).
 
@@ -1170,19 +1238,22 @@ call_to_arms(<target estate/habitation/region>[,<troops amount>,<urgent?>])
 Mobilmachung(<Ziellandgut/-stadt/-region>[,<Truppenzahl>,<dringlich?>])
 ```
 
-Optional leading date offset, retries. Costs 1 line.
+Optional leading date offset, retries.
+Costs 1 line.
 
 ### CGRP / EGRP: create\_group / erschaffe\_Gruppe
 
 **Ported, partly fails.**
-Founds a group at the character's location. Explicit locations and names over 70 characters are not supported.
+Founds a group at the character's location.
+Explicit locations and names over 70 characters are not supported.
 
 ```text
 create_group(<character>[,<group name>,<location>])
 erschaffe_Gruppe(<Charakter>[,<Gruppenname>,<Aufenthaltsort>])
 ```
 
-Optional leading date offset, retries. Costs 1 line.
+Optional leading date offset, retries.
+Costs 1 line.
 
 Open issues: [#98](https://github.com/mdhender/cairnage/issues/98), [#99](https://github.com/mdhender/cairnage/issues/99), [#103](https://github.com/mdhender/cairnage/issues/103).
 
@@ -1195,7 +1266,8 @@ combine_soldier_units(<soldier unit>,<own soldier unit>)
 vereinige_Soldateneinheiten(<Soldateneinheit>,<eigene Soldateneinheit>)
 ```
 
-Optional leading date offset, retries. Costs 1 line.
+Optional leading date offset, retries.
+Costs 1 line.
 
 ### DGRP / LGRP: dissolve\_group / löse\_Gruppe\_auf
 
@@ -1207,33 +1279,39 @@ dissolve_group(<group>)
 löse_Gruppe_auf(<Gruppe>)
 ```
 
-Optional leading date offset, retries. Costs 1 line.
+Optional leading date offset, retries.
+Costs 1 line.
 
 Open issues: [#166](https://github.com/mdhender/cairnage/issues/166).
 
 ### JOGR / TGRU: join\_group / trete\_Gruppe\_bei
 
-**Ported, partly fails.** Joins a group at the same place. Hidden groups, fleets and spirit space are not supported.
+**Ported, partly fails.**
+Joins a group at the same place.
+Hidden groups, fleets and spirit space are not supported.
 
 ```text
 join_group(<character>,<target group>[,<urgent?>,<as leader?>])
 trete_Gruppe_bei(<Charakter>,<Zielgruppe>[,<dringlich?>,<als Anführer?>])
 ```
 
-Optional leading date offset, retries. Costs 1 line.
+Optional leading date offset, retries.
+Costs 1 line.
 
 Open issues: [#100](https://github.com/mdhender/cairnage/issues/100), [#103](https://github.com/mdhender/cairnage/issues/103).
 
 ### LEGR / VGRU: leave\_group / verlasse\_Gruppe
 
-**Ported.** The original's loyalty check never runs.
+**Ported.**
+The original's loyalty check never runs.
 
 ```text
 leave_group(<character>[,<group being left>,<urgent?>])
 verlasse_Gruppe(<Charakter>[,<Gruppe zu verlassen>,<dringlich?>])
 ```
 
-Optional leading date offset, retries. Costs 1 line.
+Optional leading date offset, retries.
+Costs 1 line.
 
 Open issues: [#97](https://github.com/mdhender/cairnage/issues/97), [#103](https://github.com/mdhender/cairnage/issues/103).
 
@@ -1249,7 +1327,8 @@ relieve_duty(<char./group>[,<duty type>])
 entlasse_von_Pflicht(<Char./Gruppe>[,<Pflichttyp>])
 ```
 
-Optional leading date offset, retries. Costs 1 line.
+Optional leading date offset, retries.
+Costs 1 line.
 
 Open issues: [#197](https://github.com/mdhender/cairnage/issues/197), [#198](https://github.com/mdhender/cairnage/issues/198), [#199](https://github.com/mdhender/cairnage/issues/199).
 
@@ -1265,7 +1344,8 @@ revoke_all_orders([<until order date>,<from order date>])
 widerrufe_alle_Befehle([<bis Befehlsdatum>,<von Befehlsdatum>])
 ```
 
-Optional leading date offset, retries. Costs 1 line.
+Optional leading date offset, retries.
+Costs 1 line.
 
 Open issues: [#185](https://github.com/mdhender/cairnage/issues/185).
 
@@ -1281,7 +1361,8 @@ revoke_orders(<char./group>[,<until order date>,<from order date>,<include group
 widerrufe_Befehl(<Char./Gruppe>[,<bis Befehlsdatum>,<von Befehlsdatum>,<auch für Gruppenmitglieder?>,<auch für Untergruppen?>])
 ```
 
-Optional leading date offset, retries. Costs 1 line.
+Optional leading date offset, retries.
+Costs 1 line.
 
 Open issues: [#183](https://github.com/mdhender/cairnage/issues/183), [#184](https://github.com/mdhender/cairnage/issues/184).
 
@@ -1296,7 +1377,8 @@ separate_from_group(<group>[,<parent group>,<urgent?>])
 entferne_von_Gruppe(<Gruppe>[,<Obergruppe>,<dringlich?>])
 ```
 
-Optional leading date offset, retries. Costs 1 line.
+Optional leading date offset, retries.
+Costs 1 line.
 
 Open issues: [#186](https://github.com/mdhender/cairnage/issues/186), [#187](https://github.com/mdhender/cairnage/issues/187).
 
@@ -1341,7 +1423,8 @@ set_character_parameter(<character>,<parameter type1>,<parameter value1>,...)
 setze_Charakterparameter(<Charakter>,<Parametertyp1>,<Parameterwert1>,...)
 ```
 
-Optional leading date offset. Costs 1 line.
+Optional leading date offset.
+Costs 1 line.
 
 Open issues: [#190](https://github.com/mdhender/cairnage/issues/190), [#191](https://github.com/mdhender/cairnage/issues/191), [#192](https://github.com/mdhender/cairnage/issues/192), [#193](https://github.com/mdhender/cairnage/issues/193).
 
@@ -1368,7 +1451,8 @@ set_group_parameter(<group>,<parameter type1>,<parameter value1>,...)
 setze_Gruppenparameter(<Gruppe>,<Parametertyp1>,<Parameterwert1>,...)
 ```
 
-Optional leading date offset. Costs 1 line.
+Optional leading date offset.
+Costs 1 line.
 
 Open issues: [#190](https://github.com/mdhender/cairnage/issues/190), [#191](https://github.com/mdhender/cairnage/issues/191), [#192](https://github.com/mdhender/cairnage/issues/192).
 
@@ -1411,7 +1495,8 @@ switch_parent_group(<group>,<new parent group>[,<urgent?>])
 wechsle_Obergruppe(<Gruppe>,<Obergruppe>[,<dringlich?>])
 ```
 
-Optional leading date offset, retries. Costs 1 line.
+Optional leading date offset, retries.
+Costs 1 line.
 
 Open issues: [#102](https://github.com/mdhender/cairnage/issues/102), [#164](https://github.com/mdhender/cairnage/issues/164).
 
@@ -1425,7 +1510,8 @@ set_tactic(<character>,<tactic>[,<group>,<pretended tactic>,<desperation tactic>
 bestimme_Taktik(<Charakter>,<Taktik>[,<Gruppe>,<vorgetäuschte Taktik>,<Verzweiflungstaktik>,<verstecke wahre Taktik?>,<späte Verzeiflungstaktik>])
 ```
 
-Optional leading date offset, retries. Costs 1 line.
+Optional leading date offset, retries.
+Costs 1 line.
 
 ### TRIT / ÜBGE: transfer\_item / übergebe\_Gegenstand
 
@@ -1437,7 +1523,8 @@ transfer_item(<game world object>,<recipient>,[<urgent?>],<amount1>, <item1>[,<a
 übergebe_Gegenstand(<Spielweltobjekt>,<Empfänger>,[<dringlich?>],<Menge1>,<Gegenstand1>[,<Menge2>,<Gegenstand2>,...])
 ```
 
-Optional leading date offset, retries, repeats. Costs 1 line.
+Optional leading date offset, retries, repeats.
+Costs 1 line.
 
 Open issues: [#120](https://github.com/mdhender/cairnage/issues/120), [#121](https://github.com/mdhender/cairnage/issues/121), [#122](https://github.com/mdhender/cairnage/issues/122), [#126](https://github.com/mdhender/cairnage/issues/126), [#147](https://github.com/mdhender/cairnage/issues/147).
 
@@ -1450,4 +1537,5 @@ transfer_soldier_unit(<soldier unit>,<target group>[,<urgent?>,<switch owner?>])
 übergebe_Soldateneinheit(<Soldateneinheit>,<Zielgruppe>[,<dringlich?>,<Besitzer wechseln?>])
 ```
 
-Optional leading date offset, retries. Costs 1 line.
+Optional leading date offset, retries.
+Costs 1 line.

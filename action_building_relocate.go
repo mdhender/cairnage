@@ -11,8 +11,9 @@ import (
 )
 
 // Relocate_GObject_with_Text and Free_to_Relocate (mstd_game_object:
-// 2678,3087). A group carries its members by moving only its own row.
-func (s *simulation) relocateWithText(ctx context.Context, o executionOrder, r *orderResult, people []restMember, target gameObject) (bool, error) {
+// 2678,3087). A group carries its members by moving only its own row. at
+// and direction are the subarea location and move direction to store.
+func (s *simulation) relocateWithText(ctx context.Context, o executionOrder, r *orderResult, people []restMember, target gameObject, at subareaLocation, direction int) (bool, error) {
 	var en, de string
 	var size, blocked int
 	for _, p := range people {
@@ -111,7 +112,7 @@ func (s *simulation) relocateWithText(ctx context.Context, o executionOrder, r *
 		}
 		_, err := s.db.ExecContext(ctx, `UPDATE tkey_group SET fi_parent_group=iif(?1=12,?2,0),fi_dungeon=0,fi_dungeon_level=0,fi_building=iif(?1=5,?2,0),
  fi_habitation=iif(?1=13,?2,0),fi_map=iif(?1=4,?2,0),fi_x_coord=iif(?1=4,?3,0),fi_y_coord=iif(?1=4,?4,0),
- dy_move_direction=1,dy_half_axis=1,dd_traverse_point=0,db_is_fleet=0 WHERE id_group=?5`, target.kind, target.id, target.id2, target.id3, r.actor.id)
+ dy_move_direction=?6,dy_half_axis=?7,dd_traverse_point=?8,db_is_fleet=?9 WHERE id_group=?5`, target.kind, target.id, target.id2, target.id3, r.actor.id, direction, at.axis, at.point, at.edge)
 		return err == nil, err
 	}
 	var separated bool
@@ -119,11 +120,11 @@ func (s *simulation) relocateWithText(ctx context.Context, o executionOrder, r *
 		return false, err
 	}
 	if !separated {
-		return s.groupRelocate(ctx, r.actor.id, target, subareaLocation{axis: 1}, 1)
+		return s.groupRelocate(ctx, r.actor.id, target, at, direction)
 	}
 	_, err := s.db.ExecContext(ctx, `UPDATE tkey_character SET fi_soul_in_group=0,fi_soul_in_dungeon=0,fi_soul_in_dungeon_level=0,
  fi_soul_in_building=iif(?1=5,?2,0),fi_soul_in_habitation=iif(?1=13,?2,0),fi_soul_map=iif(?1=4,?2,0),
- fi_soul_x_coord=iif(?1=4,?3,0),fi_soul_y_coord=iif(?1=4,?4,0),dy_soul_move_direction=1,dy_soul_half_axis=1,
- dd_soul_traverse_point=0,db_soul_traversing_edge=0 WHERE id_character=?5`, target.kind, target.id, target.id2, target.id3, r.actor.id)
+ fi_soul_x_coord=iif(?1=4,?3,0),fi_soul_y_coord=iif(?1=4,?4,0),dy_soul_move_direction=?6,dy_soul_half_axis=?7,
+ dd_soul_traverse_point=?8,db_soul_traversing_edge=?9 WHERE id_character=?5`, target.kind, target.id, target.id2, target.id3, r.actor.id, direction, at.axis, at.point, at.edge)
 	return err == nil, err
 }

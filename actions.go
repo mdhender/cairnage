@@ -23,7 +23,10 @@ type playerAction struct {
 	// maxParams bounds the parameters after the executor at execution,
 	// because imported queues bypass the compiler. Negative means no limit.
 	maxParams int
+	// ownerOnly skips the availability and time checks after ownership.
+	ownerOnly bool
 	// run executes after the shared ownership, availability and time checks.
+	// Actions without kinds have no executor and run with no checks.
 	run func(s *simulation, ctx context.Context, o executionOrder, r orderResult, people []restMember, args []argument) (orderResult, error)
 }
 

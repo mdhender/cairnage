@@ -137,6 +137,9 @@ func (s *simulation) executeAction(ctx context.Context, o executionOrder) (order
 		err = s.restReport(ctx, o, &r, 68, en, de, 0)
 		return r, err
 	}
+	if action.ownerOnly {
+		return action.run(s, ctx, o, r, people, args)
+	}
 	outer, err := s.restArea(ctx, &r.actor)
 	if err != nil {
 		return r, err

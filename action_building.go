@@ -225,7 +225,7 @@ func (s *simulation) enterBuilding(ctx context.Context, o executionOrder, r *ord
 			return 2, err
 		}
 	}
-	if ok, err := s.relocateWithText(ctx, o, r, people, target); err != nil || !ok {
+	if ok, err := s.relocateWithText(ctx, o, r, people, target, subareaLocation{axis: 1}, 1); err != nil || !ok {
 		return 2, err
 	}
 	return 7, s.orderText(ctx, o, r, 8707, []any{n.heEn}, []any{n.heDe})
@@ -350,7 +350,7 @@ func (s *simulation) exitBuilding(ctx context.Context, o executionOrder, r *orde
 	if err != nil {
 		return 1, err
 	}
-	if ok, err := s.relocateWithText(ctx, o, r, people, parent); err != nil || !ok {
+	if ok, err := s.relocateWithText(ctx, o, r, people, parent, subareaLocation{axis: 1}, 1); err != nil || !ok {
 		return 1, err
 	}
 	return 7, s.orderText(ctx, o, r, 8724, []any{n.heEn, n.hisEn}, []any{n.heDe, n.hisDe})

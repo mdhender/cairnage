@@ -76,6 +76,7 @@ func (s *simulation) runStages(ctx context.Context, inbox, checkpoint string, st
 
 type orderDefinition struct {
 	code, germanCode, name, germanName, routine string
+	synonyms                                    []string
 	cost                                        float64
 	date, retry, repeat, executor               bool
 }
@@ -93,9 +94,18 @@ func supportedCodes() string {
 	return "[" + strings.Join(codes, ",") + "]"
 }
 
+// Replace_Function_Names tries both languages, then Find_Synonym.
 func (c catalog) matches(code, name string) bool {
 	d, ok := c[code]
-	return ok && name != "" && (strings.EqualFold(name, d.name) || strings.EqualFold(name, d.germanName) || strings.EqualFold(name, d.code) || strings.EqualFold(name, d.germanCode))
+	if !ok || name == "" {
+		return false
+	}
+	for _, word := range append([]string{d.name, d.germanName, d.code, d.germanCode}, d.synonyms...) {
+		if strings.EqualFold(name, word) {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *simulation) compileMoves(ctx context.Context, inbox, backup string) error {
@@ -105,7 +115,7 @@ func (s *simulation) compileMoves(ctx context.Context, inbox, backup string) err
 	}
 	rows, err := s.db.QueryContext(ctx, `SELECT id_order_code,coalesce(id_order_code_german,''),ds_order_name,ds_order_name_german,
 		coalesce(ds_basic_routine,''),dd_line_cost,db_date_parameter,db_retry_parameter,db_repeat_parameter,db_executor_parameter
-		FROM tfix_order WHERE id_order_code IN ('BMYS','EMYS','IF','THEN','NOT','AND','OR','XOR','SD') OR id_order_code IN (SELECT value FROM json_each(?))`, supportedCodes())
+		FROM tfix_order WHERE id_order_code IN ('BMYS','EMYS','IF','THEN','NOT','AND','OR','XOR','SD','SU') OR id_order_code IN (SELECT value FROM json_each(?))`, supportedCodes())
 	if err != nil {
 		return err
 	}
@@ -123,6 +133,25 @@ func (s *simulation) compileMoves(ctx context.Context, inbox, backup string) err
 	}
 	if c["BMYS"].name == "" || c["EMYS"].name == "" {
 		return errors.New("missing move delimiters")
+	}
+	// Find_Synonym ignores db_alternative_language.
+	synonyms, err := s.db.QueryContext(ctx, `SELECT id_order_synonym,fi_order FROM tfix_order_synonym ORDER BY id_order_synonym`)
+	if err != nil {
+		return err
+	}
+	for synonyms.Next() {
+		var word, code string
+		if err := synonyms.Scan(&word, &code); err != nil {
+			synonyms.Close()
+			return err
+		}
+		if d, ok := c[code]; ok {
+			d.synonyms = append(d.synonyms, word)
+			c[code] = d
+		}
+	}
+	if err := synonyms.Err(); err != nil {
+		return err
 	}
 	archive, err := os.MkdirTemp(inbox, ".cairnage-archive-")
 	if err != nil {
@@ -263,6 +292,16 @@ func (s *simulation) compileOrders(ctx context.Context, m playerMove, c catalog)
 			total += o.cost
 			fmt.Fprintf(&en, "%d set_date OK %d\n", n, m.defaultDate)
 			fmt.Fprintf(&de, "%d setze_Datum OK %d\n", n, m.defaultDate)
+			continue
+		}
+		if o.code == "SU" {
+			total += o.cost
+			yes, ja := "NO", "NEIN"
+			if m.urgent {
+				yes, ja = "YES", "JA"
+			}
+			fmt.Fprintf(&en, "%d set_urgency OK result=%s\n", n, yes)
+			fmt.Fprintf(&de, "%d setze_Dringlichkeit OK Ergebnis=%s\n", n, ja)
 			continue
 		}
 		result, err := s.db.ExecContext(ctx, `INSERT INTO tdta_order_to_be_executed

@@ -91,6 +91,22 @@ func (s *simulation) compileLine(ctx context.Context, m *playerMove, c catalog, 
 		o.cost = c["SD"].cost
 		return o, true, nil
 	}
+	// myr_Set_Urgency has no error handler: CBool must accept the value.
+	if c.matches("SU", name) && o.condition == "" && len(args) == 1 {
+		text := strings.TrimSpace(args[0].text)
+		urgent, err := strconv.ParseFloat(text, 64)
+		switch {
+		case err == nil:
+			m.urgent = urgent != 0
+		case strings.EqualFold(text, "true") || strings.EqualFold(text, "false"):
+			m.urgent = strings.EqualFold(text, "true")
+		default:
+			return o, false, nil
+		}
+		o.code = "SU"
+		o.cost = c["SU"].cost
+		return o, true, nil
+	}
 	var d orderDefinition
 	var action playerAction
 	for code, a := range playerActions {
@@ -99,7 +115,7 @@ func (s *simulation) compileLine(ctx context.Context, m *playerMove, c catalog, 
 			break
 		}
 	}
-	if !d.executor {
+	if d.code == "" {
 		return o, false, nil
 	}
 	o.code = d.code
@@ -117,7 +133,11 @@ func (s *simulation) compileLine(ctx context.Context, m *playerMove, c catalog, 
 			continue
 		}
 		if o.runtime >= len(args) {
-			return o, false, nil
+			if d.executor {
+				return o, false, nil
+			}
+			o.runtime++ // an Empty slot
+			continue
 		}
 		a := args[o.runtime]
 		if a.quoted {
@@ -145,7 +165,17 @@ func (s *simulation) compileLine(ctx context.Context, m *playerMove, c catalog, 
 		}
 		o.runtime++
 	}
-	if o.date > math.MaxInt32 || o.runtime >= len(args) {
+	if o.date > math.MaxInt32 {
+		return o, false, nil
+	}
+	if !d.executor {
+		// myr_REvoke_All_Orders starts its parameters one slot earlier.
+		if !action.params(args[min(o.runtime, len(args)):]) {
+			return o, false, nil
+		}
+		return s.finishLine(o, d, args, line), true, nil
+	}
+	if o.runtime >= len(args) {
 		return o, false, nil
 	}
 	actor := args[o.runtime]
@@ -190,7 +220,7 @@ func (s *simulation) compileLine(ctx context.Context, m *playerMove, c catalog, 
 		if len(params) == 1 {
 			targets = params
 		}
-	case "FIND", "EXAB", "EXAH", "VBUI", "VTAV", "ENTB", "HIRE", "DISM", "SWPG", "APLD", "TRWO",
+	case "FIND", "EXAB", "EXAH", "VBUI", "VTAV", "ENTB", "HIRE", "DISM", "SWPG", "SEFG", "APLD", "TRWO",
 		"ATK", "PLND", "EXDU", "ARR", "ASS", "CAPT", "FREE", "KIDN", "RSC", "SPY", "STRP":
 		targets = params[:min(1, len(params))]
 	case "TACT":
@@ -212,6 +242,11 @@ func (s *simulation) compileLine(ctx context.Context, m *playerMove, c catalog, 
 			return o, false, err
 		}
 	}
+	return s.finishLine(o, d, args, line), true, nil
+}
+
+// finishLine charges the line and builds the stored and presented lines.
+func (s *simulation) finishLine(o compiledLine, d orderDefinition, args []argument, line string) compiledLine {
 	actionCost := d.cost * float64(o.repeats+1)
 	o.cost += actionCost
 	o.secondPassCost += actionCost
@@ -223,7 +258,7 @@ func (s *simulation) compileLine(ctx context.Context, m *playerMove, c catalog, 
 	suffix := line[strings.IndexByte(line, '('):]
 	o.en += d.name + suffix
 	o.de += d.germanName + suffix
-	return o, true, nil
+	return o
 }
 
 func (s *simulation) validObjectPrefix(ctx context.Context, target argument, german bool) (bool, error) {

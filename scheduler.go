@@ -128,6 +128,15 @@ func (s *simulation) runPositions(ctx context.Context, positions []*actingPositi
 			for len(p.orders) > 0 {
 				o := p.orders[0]
 				p.orders = p.orders[1:]
+				// Requery_Orders_To_Be_Executed drops orders that REOR or REAO
+				// revoked earlier in the day.
+				var active bool
+				if err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM tdta_order_to_be_executed WHERE id_order_to_be_executed=? AND `+restActive+`)`, o.id).Scan(&active); err != nil {
+					return err
+				}
+				if !active {
+					continue
+				}
 				ok, err := s.orderCondition(ctx, o.position, o.condition)
 				if err != nil {
 					return err
@@ -282,9 +291,13 @@ const singleOrderProc = "morg_player_order_execution: Execute_Single_Order"
 func (s *simulation) runOrder(ctx context.Context, o executionOrder) error {
 	s.record(ctx, false, singleOrderProc, fmt.Sprintf("Now executing order #%d %s", o.id, o.line))
 	var r orderResult
-	if playerActions[o.code].routine != "" {
+	if action := playerActions[o.code]; action.routine != "" {
 		var err error
-		r, err = s.executeAction(ctx, o)
+		if action.kinds == nil {
+			r, err = action.run(s, ctx, o, orderResult{report: o.report, executed: true}, nil, o.arguments())
+		} else {
+			r, err = s.executeAction(ctx, o)
+		}
 		if err != nil {
 			return err
 		}

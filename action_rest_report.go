@@ -52,17 +52,33 @@ func (s *simulation) restLink(ctx context.Context, o executionOrder, r *orderRes
 }
 
 func (s *simulation) restDate(ctx context.Context) (string, string, error) {
-	var day, year int
-	var month, monat, era, zeit string
+	return s.fancyDate(ctx, s.date)
+}
+
+type gameDay struct {
+	day, year               int
+	month, monat, era, zeit string
+}
+
+// Get_Day_of_Month, Get_Month and Get_Year for a module day.
+func (s *simulation) gameDay(ctx context.Context, date int) (gameDay, error) {
+	var d gameDay
 	err := s.db.QueryRowContext(ctx, `WITH months AS (SELECT *,sum(di_number_of_days) OVER (ORDER BY id_month) last_day,
  sum(di_number_of_days) OVER () year_length FROM tfix_month WHERE id_month>0),
  dates AS (SELECT *,dl_scenario_starting_day+?1-2 elapsed FROM months CROSS JOIN tkey_Mystic_Realms_scenario WHERE id_scenario=?2)
  SELECT elapsed%year_length+1-last_day+di_number_of_days,dl_scenario_starting_year+elapsed/year_length,
  coalesce(ds_month_name,id_month),coalesce(ds_month_name_german,id_month),coalesce(ds_year_name,''),coalesce(ds_year_name_german,'')
- FROM dates WHERE elapsed%year_length<last_day ORDER BY id_month LIMIT 1`, s.date, s.scenario).Scan(&day, &year, &month, &monat, &era, &zeit)
+ FROM dates WHERE elapsed%year_length<last_day ORDER BY id_month LIMIT 1`, date, s.scenario).Scan(&d.day, &d.year, &d.month, &d.monat, &d.era, &d.zeit)
+	return d, err
+}
+
+// Datenumber_to_Fancystring (mstd_date) in both languages.
+func (s *simulation) fancyDate(ctx context.Context, date int) (string, string, error) {
+	d, err := s.gameDay(ctx, date)
 	if err != nil {
 		return "", "", err
 	}
+	day, year, month, monat, era, zeit := d.day, d.year, d.month, d.monat, d.era, d.zeit
 	suffix := "th"
 	if day < 11 || day > 13 {
 		switch day % 10 {

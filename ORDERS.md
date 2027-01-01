@@ -1,27 +1,27 @@
 # Cairnage order reference
 
-Cairnage 0.29.0-alpha runs 35 of the 97 orders in the February 2008 catalog, and 8 of those 35 never succeed because of bugs in the original.
+Cairnage 0.30.0-alpha runs 39 of the 97 orders in the February 2008 catalog, and 8 of those 39 never succeed because of bugs in the original.
 Another 15 combat, dungeon and criminal orders compile but do nothing in this round.
-It also accepts all 9 conditional expressions and 9 of the 12 compiler controls (the last three are `;` comments, which are stripped, and `list` and `set_urgency`, which are rejected).
+It also accepts all 9 conditional expressions and 10 of the 12 compiler controls (the other two are `;` comments, which are stripped, and `list`, which is rejected).
 
 Beta players can only use what's listed here, so this reference shows, for every catalog entry, its code, English and German syntax, whether it runs, and the open issues that affect it.
 The summary tables give the quick answer; the details after them give the full syntax.
 
 | Status | Count | Meaning |
 | --- | --- | --- |
-| Ported | 19 | Runs as the original does, bugs included |
-| Ported, partly fails | 8 | Some forms or options fail the way they did in the original |
+| Ported | 22 | Runs as the original does, bugs included |
+| Ported, partly fails | 9 | Some forms or options fail the way they did in the original |
 | Ported, always fails | 8 | Compiles and queues, but a legacy bug stops every attempt |
 | No-op | 15 | Compiles and costs its lines, but reports that it isn't available this round |
-| Not ported | 21 | The VBA has a routine; Cairnage doesn't run it yet |
+| Not ported | 17 | The VBA has a routine; Cairnage doesn't run it yet |
 | Not ported, no VBA routine | 5 | The recovered source has no routine to port |
-| Supported / stripped / not supported | 18 / 1 / 2 | Compiler controls and expressions |
+| Supported / stripped / not supported | 19 / 1 / 1 | Compiler controls and expressions |
 
 ## Writing an order
 
 Each move file starts with `begin_Mys(game, position, login, account, password)` and ends with `end_Mys()`.
 Give the order by its English or German name (for example `rest` or `ruhe`) or by either code (`REST` or `RUHE`), in any letter case.
-The catalog's 11 synonyms, such as `visit_tavern` and `enter_dungeon`, are not accepted.
+The catalog's 11 synonyms, such as `visit_tavern` and `enter_dungeon`, are accepted too.
 
 Before the executor, an action can take an optional date offset and retry count, and some also take a repeat count; the details say which.
 The first quoted argument that isn't a date marks the start of the order's own arguments.
@@ -46,7 +46,7 @@ The executor type is the catalog's; a ported order may accept fewer kinds of exe
 | NOT / NCHT | not | nicht | Supported | – |
 | OR / ODER | or | oder | Supported | – |
 | SD | set\_date | setze\_Datum | Supported | [#27](https://github.com/mdhender/cairnage/issues/27) |
-| SU / SDR | set\_urgency | setze\_Dringlichkeit | Not supported | – |
+| SU / SDR | set\_urgency | setze\_Dringlichkeit | Supported | – |
 | THEN / DANN | then | dann | Supported | – |
 | XOR / ENOD | xor | entweder\_oder | Supported | – |
 
@@ -113,7 +113,7 @@ The executor type is the catalog's; a ported order may accept fewer kinds of exe
 | SEDC / VRFÜ | seduce | verführe | Not ported | – |
 | SELL / VERK | sell | verkaufe | Ported | [#88](https://github.com/mdhender/cairnage/issues/88), [#89](https://github.com/mdhender/cairnage/issues/89), [#90](https://github.com/mdhender/cairnage/issues/90), [#91](https://github.com/mdhender/cairnage/issues/91), [#92](https://github.com/mdhender/cairnage/issues/92), [#111](https://github.com/mdhender/cairnage/issues/111), [#112](https://github.com/mdhender/cairnage/issues/112), [#128](https://github.com/mdhender/cairnage/issues/128) |
 | SEND | send\_message | sende\_Nachricht | Not ported | – |
-| SPAC / SPAK | special\_action | spezielle\_Aktion | Not ported | – |
+| SPAC / SPAK | special\_action | spezielle\_Aktion | Ported | [#188](https://github.com/mdhender/cairnage/issues/188), [#189](https://github.com/mdhender/cairnage/issues/189) |
 | SPSO / TESO | split\_soldier\_unit | teile\_Soldateneinheit | Not ported, no VBA routine | – |
 | SPY / SPIO | spy | spioniere | No-op | [#181](https://github.com/mdhender/cairnage/issues/181) |
 | STEL | steal | stehle | No-op | [#181](https://github.com/mdhender/cairnage/issues/181), [#182](https://github.com/mdhender/cairnage/issues/182) |
@@ -138,9 +138,9 @@ The executor type is the catalog's; a ported order may accept fewer kinds of exe
 | JOGR / TGRU | join\_group | trete\_Gruppe\_bei | Ported, partly fails | [#100](https://github.com/mdhender/cairnage/issues/100), [#103](https://github.com/mdhender/cairnage/issues/103) |
 | LEGR / VGRU | leave\_group | verlasse\_Gruppe | Ported | [#97](https://github.com/mdhender/cairnage/issues/97), [#103](https://github.com/mdhender/cairnage/issues/103) |
 | RDTY / EPFL | relieve\_duty | entlasse\_von\_Pflicht | Not ported | – |
-| REAO / WIAB | revoke\_all\_orders | widerrufe\_alle\_Befehle | Not ported | – |
-| REOR / WIBE | revoke\_orders | widerrufe\_Befehl | Not ported | – |
-| SEFG / EGRU | separate\_from\_group | entferne\_von\_Gruppe | Not ported | – |
+| REAO / WIAB | revoke\_all\_orders | widerrufe\_alle\_Befehle | Ported | [#185](https://github.com/mdhender/cairnage/issues/185) |
+| REOR / WIBE | revoke\_orders | widerrufe\_Befehl | Ported | [#183](https://github.com/mdhender/cairnage/issues/183), [#184](https://github.com/mdhender/cairnage/issues/184) |
+| SEFG / EGRU | separate\_from\_group | entferne\_von\_Gruppe | Ported, partly fails | [#186](https://github.com/mdhender/cairnage/issues/186), [#187](https://github.com/mdhender/cairnage/issues/187) |
 | SETA | set\_account\_parameter | setze\_Kontoparameter | Not ported | – |
 | SETC | set\_character\_parameter | setze\_Charakterparameter | Not ported | – |
 | SETG | set\_group\_parameter | setze\_Gruppenparameter | Not ported | – |
@@ -216,6 +216,8 @@ Costs 0 lines.
 ### LIST: list / Liste
 
 **Not supported.**
+The original only renames `list` to VBA's `Array`, so a list means something only as an argument to `cast_spell` and `cast_item_spell`.
+Cairnage adds it with those orders; until then an order line with `list` is rejected.
 
 ```text
 list()
@@ -262,7 +264,8 @@ Open issues: [#27](https://github.com/mdhender/cairnage/issues/27).
 
 ### SU / SDR: set\_urgency / setze\_Dringlichkeit
 
-**Not supported.**
+**Supported.**
+Marks later orders as urgent (a nonzero number or `true`) or not urgent (`0` or `false`).
 
 ```text
 set_urgency(<new urgency>)
@@ -982,8 +985,11 @@ Optional leading date offset, retries. Costs 1 line.
 
 ### SPAC / SPAK: special\_action / spezielle\_Aktion
 
-**Not ported.**
-A manual order the GM handles by hand in the original.
+**Ported.**
+Files a task for the GM, who decides the outcome between turns with the `gm` tool (see BETA.md).
+The order stays pending until the GM completes the task, then takes its result and uses the rest of the day.
+Only a character that isn't imprisoned, hospitalized, dead, enslaved or traveling can ask.
+The original's bill for the GM's minutes is never written, so special actions cost nothing.
 
 ```text
 special_action(<game world object>,<description>)
@@ -991,6 +997,8 @@ spezielle_Aktion(<Spielweltobjekt>,<Beschreibung>)
 ```
 
 Optional leading date offset, retries, repeats. Costs 1 line.
+
+Open issues: [#188](https://github.com/mdhender/cairnage/issues/188), [#189](https://github.com/mdhender/cairnage/issues/189).
 
 ### SPSO / TESO: split\_soldier\_unit / teile\_Soldateneinheit
 
@@ -1237,7 +1245,10 @@ Optional leading date offset, retries. Costs 1 line.
 
 ### REAO / WIAB: revoke\_all\_orders / widerrufe\_alle\_Befehle
 
-**Not ported.**
+**Ported.**
+Cancels your position's queued orders dated from the first date through the second (by default, everything before today).
+Revoked orders stop, and orders queued after this one are left alone.
+It has no executor, runs without using anyone's time, and counts finished orders in its report as well.
 
 ```text
 revoke_all_orders([<until order date>,<from order date>])
@@ -1246,9 +1257,14 @@ widerrufe_alle_Befehle([<bis Befehlsdatum>,<von Befehlsdatum>])
 
 Optional leading date offset, retries. Costs 1 line.
 
+Open issues: [#185](https://github.com/mdhender/cairnage/issues/185).
+
 ### REOR / WIBE: revoke\_orders / widerrufe\_Befehl
 
-**Not ported.**
+**Ported.**
+Cancels the queued orders dated from the first date through the second (by default, everything before today).
+Only the owner is checked; the executor needn't have time left.
+It cancels matching orders for every executor of your position, not just the one named.
 
 ```text
 revoke_orders(<char./group>[,<until order date>,<from order date>,<include group members?>,<include subgroups?>])
@@ -1257,9 +1273,13 @@ widerrufe_Befehl(<Char./Gruppe>[,<bis Befehlsdatum>,<von Befehlsdatum>,<auch fü
 
 Optional leading date offset, retries. Costs 1 line.
 
+Open issues: [#183](https://github.com/mdhender/cairnage/issues/183), [#184](https://github.com/mdhender/cairnage/issues/184).
+
 ### SEFG / EGRU: separate\_from\_group / entferne\_von\_Gruppe
 
-**Not ported.**
+**Ported, partly fails.**
+Detaches a subgroup from its parent and moves it to the parent's location, at 10 minutes of the working day per direct member.
+A named parent group only counts when `<urgent?>` follows it; otherwise the group's own parent is used.
 
 ```text
 separate_from_group(<group>[,<parent group>,<urgent?>])
@@ -1267,6 +1287,8 @@ entferne_von_Gruppe(<Gruppe>[,<Obergruppe>,<dringlich?>])
 ```
 
 Optional leading date offset, retries. Costs 1 line.
+
+Open issues: [#186](https://github.com/mdhender/cairnage/issues/186), [#187](https://github.com/mdhender/cairnage/issues/187).
 
 ### SETA: set\_account\_parameter / setze\_Kontoparameter
 

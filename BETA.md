@@ -91,6 +91,41 @@ If interrupted, inspect the server state before retrying.
 Record the day, recipients, results and interventions without private text.
 Only then use this completed `world.db` as the next source, with a new turn ID, inbox and output directory.
 
+## Answer special actions
+
+A `special_action` order files a task for the GM and waits for the answer.
+The simulator refuses to start a day while any task is open, so a special action given on day 231 stops the turn with `unfinished gamemaster tasks` before day 232.
+That failure happens before the day's checkpoint, so the stopped world holds a completed day 231 and the open task.
+Withhold all output, then list the tasks:
+
+```sh
+go run ./cmd/gm -db "$run/$day/world.db" -game 10 tasks
+```
+
+Each task shows the position, the acting character, its time left, the player's language and the request.
+The position line always says `#1` (#188); use the task's `position` field instead.
+Decide the outcome and complete the task with status 5 (failed), 6 (half successful) or 7 (successful) and the minutes you spent:
+
+```sh
+go run ./cmd/gm -db "$run/$day/world.db" -game 10 complete -task 8 -status 7 -minutes 15 \
+  -text "From the watchtower you see smoke rising to the south."
+```
+
+`-text` and `-german` are optional and private to that position; one text serves both languages when the other is missing.
+The order finishes on the next simulated day and uses the rest of that character's day.
+Special actions aren't billed (#189).
+Resume the remaining days from the stopped world into a new directory, without an inbox:
+
+```sh
+go run ./cmd/simulate -game 10 -source "$run/$day/world.db" \
+  -days "$remaining" -out "$run/$day-gm1"
+```
+
+Inspect the resumed world as usual.
+Expect one `Simulation cycle N was unsuccessful` entry for the stop; stop on anything else.
+Stage the last resumed cycle's reports.
+Run `gm tasks` on every reviewed world before the next turn starts from it.
+
 ## Recover a failed day
 
 Withhold all output.
@@ -164,3 +199,8 @@ Fords and tolls are not enforced (#133).
 Charting fails (#151), and searches may need repeating (#105).
 Attacks, tactics, plunder, dungeons and crimes don't run this round: they cost their lines and report that they aren't available (#181).
 Keep your starting brief for local targets.
+
+Queued orders keep running until you revoke them.
+`revoke_orders` cancels orders dated before today for every character of your position, not just the one you name (#183); give dates to narrow it.
+`revoke_all_orders` cancels your earlier queued orders and leaves later ones alone (#185).
+A `special_action` describes something no other order covers; the GM answers it between days, and your report carries the result.

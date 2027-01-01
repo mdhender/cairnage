@@ -30,16 +30,23 @@ func (o executionOrder) arguments() []argument {
 
 // Get_Executing_GOB uses an already assigned executor for routing only.
 func (s *simulation) resolveExecutor(ctx context.Context, o executionOrder) (executor, error) {
+	a, err := s.orderExecutor(ctx, o)
+	if err != nil {
+		return executor{}, err
+	}
+	_, err = s.restArea(ctx, &a)
+	return a, err
+}
+
+// Get_Executing_GOB (morg_player_order_execution:550): the saved executor,
+// else the one the order line names.
+func (s *simulation) orderExecutor(ctx context.Context, o executionOrder) (executor, error) {
 	var a executor
 	err := s.db.QueryRowContext(ctx, `SELECT fi_executing_game_object_type,dl_executing_game_object_id FROM tdta_order_to_be_executed
  WHERE id_order_to_be_executed=? AND fi_executing_game_object_type>0 AND dl_executing_game_object_id>0`, o.id).Scan(&a.kind, &a.id)
 	if errors.Is(err, sql.ErrNoRows) {
 		a, err = s.lookupActor(ctx, o, o.arguments())
 	}
-	if err != nil {
-		return executor{}, err
-	}
-	_, err = s.restArea(ctx, &a)
 	return a, err
 }
 

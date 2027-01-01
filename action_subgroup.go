@@ -10,6 +10,108 @@ func init() {
 		params: func(args []argument) bool { return len(args) >= 1 && len(args) <= 2 && habitationSyntax(args) }, run: (*simulation).switchGroup}
 	playerActions["DGRP"] = playerAction{routine: "myr_DiSsolve_GRoup", kinds: []int{restGroup}, maxParams: 0,
 		params: func(args []argument) bool { return len(args) == 0 }, run: (*simulation).dissolveGroup}
+	// Assigning a Null parent to the wrapper's String raises an error.
+	playerActions["SEFG"] = playerAction{routine: "myr_SEparate_From_Group", kinds: []int{restGroup}, maxParams: 2,
+		params: func(args []argument) bool {
+			return len(args) <= 2 && (len(args) == 0 || !optionalMissing(args, 0) && habitationSyntax(args))
+		}, run: (*simulation).separateGroup}
+}
+
+// myr_SEparate_From_Group (morg_player_order_code:3311), Separate_Group
+// (msim_organizational_actions:546). The parent is read only when a third
+// parameter follows (#186), and the texts don't match the outcome (#187).
+func (s *simulation) separateGroup(ctx context.Context, o executionOrder, r orderResult, people []restMember, args []argument) (orderResult, error) {
+	parent := 0
+	if len(args) > 2 {
+		// GOB_by_Name without a position.
+		p, err := s.lookupObjects(ctx, 0, []int{restGroup}, args[1:])
+		if err != nil {
+			return r, err
+		}
+		parent = p.id
+	}
+	me := gameObject{kind: restGroup, id: r.actor.id}
+	en, de, err := s.groupName(ctx, r.actor.id)
+	if err != nil {
+		return r, err
+	}
+	at, err := s.locationOf(ctx, me)
+	if err != nil {
+		return r, err
+	}
+	days := gobTimeLeft(people)
+	r.status = 2
+	// Ensure_Correct_Action_Parameters with a group as the only allowed
+	// location and no other checks that can fail here.
+	if at.kind != restGroup {
+		place := [2]string{"somewhere", "irgendwo"}
+		id, fill := 2210, [2][]any{nil, nil}
+		if at.kind != 0 {
+			if place[0], place[1], err = s.checkGOBName(ctx, at, o.position); err != nil {
+				return r, err
+			}
+			id, fill = 2209, [2][]any{{place[0]}, {place[1]}}
+		}
+		actor := [2]string{}
+		if actor[0], actor[1], err = s.checkGOBName(ctx, me, o.position); err != nil {
+			return r, err
+		}
+		lead, leadDe, err := s.leadingSentence(ctx, o, at, actor, [2]string{"something", "etwas"}, place, [2]string{})
+		if err != nil {
+			return r, err
+		}
+		if err := s.orderText(ctx, o, &r, 90, lead, leadDe); err != nil {
+			return r, err
+		}
+		err = s.orderText(ctx, o, &r, id, fill[0], fill[1])
+		return r, err
+	}
+	if parent != 0 && parent != at.id {
+		err = s.orderText(ctx, o, &r, 8323, []any{en}, []any{de})
+		return r, err
+	}
+	parentEn, parentDe, err := s.groupName(ctx, at.id)
+	if err != nil {
+		return r, err
+	}
+	english, german := []any{en, parentEn}, []any{de, parentDe}
+	if err := s.orderText(ctx, o, &r, 8317, english, german); err != nil {
+		return r, err
+	}
+	size, err := s.groupSizeAlt(ctx, r.actor.id, false)
+	if err != nil {
+		return r, err
+	}
+	cost := (600. / 36000) * float64(size)
+	r.status = 5
+	if days <= cost {
+		cost = days
+		err = s.orderText(ctx, o, &r, 8316, []any{en}, []any{de})
+	} else {
+		var sub subareaLocation
+		var direction int
+		err = s.db.QueryRowContext(ctx, `SELECT coalesce(dy_half_axis,1),coalesce(dd_traverse_point,0),coalesce(db_is_fleet,0),coalesce(dy_move_direction,1)
+ FROM tkey_group WHERE id_group=?`, at.id).Scan(&sub.axis, &sub.point, &sub.edge, &direction)
+		if err != nil {
+			return r, err
+		}
+		var target gameObject
+		if target, err = s.locationOfUntilNot(ctx, me, restGroup); err != nil {
+			return r, err
+		}
+		var moved bool
+		moved, err = s.relocateWithText(ctx, o, &r, people, target, sub, direction)
+		if moved && err == nil {
+			r.status = 7
+			// Get_Text without filling leaves the <#1> marker.
+			text, german, _ := s.getText(ctx, 8318)
+			err = s.actionFeedback(ctx, o, &r, text, german)
+		}
+	}
+	if err != nil {
+		return r, err
+	}
+	return r, s.reduceTime(ctx, people, cost, days, r.status)
 }
 
 // myr_SWitch_Parent_Group (morg_player_order_code:3437), Switch_Group
@@ -53,7 +155,7 @@ func (s *simulation) switchGroup(ctx context.Context, o executionOrder, r orderR
 		err = s.orderText(ctx, o, &r, 8321, english, german)
 	} else {
 		var moved bool
-		moved, err = s.relocateWithText(ctx, o, &r, people, gameObject{kind: restGroup, id: parent.id})
+		moved, err = s.relocateWithText(ctx, o, &r, people, gameObject{kind: restGroup, id: parent.id}, subareaLocation{axis: 1}, 1)
 		if moved && err == nil {
 			r.status = 7
 			err = s.orderText(ctx, o, &r, 8322, nil, nil)

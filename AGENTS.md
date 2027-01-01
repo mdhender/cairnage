@@ -56,3 +56,8 @@
 - Commit only to `main`.
   You may commit and push directly to `main` once `go test ./...` passes locally and code changes include the appropriate SemVer bump in `version.go`.
   Documentation-only changes need no version bump.
+
+## Documentation
+
+- In Markdown files, put each sentence on its own line, so a diff shows exactly which sentences changed.
+  Don't wrap a sentence across lines; continue a list item's later sentences on indented lines.

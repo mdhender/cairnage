@@ -1,7 +1,7 @@
 # Cairnage order reference
 
-Cairnage 0.32.0-alpha runs 54 of the 97 orders in the February 2008 catalog, and 18 of those 54 never succeed because of bugs in the original.
-Another 15 combat, dungeon and criminal orders compile but do nothing in this round.
+Cairnage 0.33.0-alpha runs 54 of the 97 orders in the February 2008 catalog, and 18 of those 54 never succeed because of bugs in the original.
+Another 17 combat, dungeon, criminal and magic orders compile but do nothing in this round.
 It also accepts all 9 conditional expressions and 10 of the 12 compiler controls (the other two are `;` comments, which are stripped, and `list`, which is rejected).
 
 Beta players can only use what's listed here, so this reference shows, for every catalog entry, its code, English and German syntax, whether it runs, and the open issues that affect it.
@@ -12,8 +12,7 @@ The summary tables give the quick answer; the details after them give the full s
 | Ported | 23 | Runs as the original does, bugs included |
 | Ported, partly fails | 13 | Some forms or options fail the way they did in the original |
 | Ported, always fails | 18 | Compiles and queues, but a legacy bug stops every attempt |
-| No-op | 15 | Compiles and costs its lines, but reports that it isn't available this round |
-| Not ported | 2 | The VBA has a routine; Cairnage doesn't run it yet |
+| No-op | 17 | Compiles and costs its lines, but reports that it isn't available this round |
 | Not ported, no VBA routine | 5 | The recovered source has no routine to port |
 | Supported / stripped / not supported | 19 / 1 / 1 | Compiler controls and expressions |
 
@@ -75,9 +74,9 @@ The executor type is the catalog's; a ported order may accept fewer kinds of exe
 | BFR / FRND | befriend | freunde\_an | Ported, always fails | [#95](https://github.com/mdhender/cairnage/issues/95), [#203](https://github.com/mdhender/cairnage/issues/203) |
 | BRB / BST | bribe | besteche | Ported, always fails | [#95](https://github.com/mdhender/cairnage/issues/95), [#203](https://github.com/mdhender/cairnage/issues/203) |
 | BUY / KAUF | buy | kaufe | Ported | [#85](https://github.com/mdhender/cairnage/issues/85), [#86](https://github.com/mdhender/cairnage/issues/86), [#87](https://github.com/mdhender/cairnage/issues/87), [#128](https://github.com/mdhender/cairnage/issues/128) |
-| CAIS / ZAGS | cast\_item\_spell | Zaubergegenstand | Not ported | – |
+| CAIS / ZAGS | cast\_item\_spell | Zaubergegenstand | No-op | [#207](https://github.com/mdhender/cairnage/issues/207) |
 | CAPT / FANG | capture | nehme\_gefangen | No-op | [#181](https://github.com/mdhender/cairnage/issues/181) |
-| CASP / ZASP | cast\_spell | Zauberspruch | Not ported | – |
+| CASP / ZASP | cast\_spell | Zauberspruch | No-op | [#207](https://github.com/mdhender/cairnage/issues/207) |
 | CHAT / REDE | chat | rede\_mit | Ported | [#101](https://github.com/mdhender/cairnage/issues/101), [#106](https://github.com/mdhender/cairnage/issues/106), [#109](https://github.com/mdhender/cairnage/issues/109), [#125](https://github.com/mdhender/cairnage/issues/125), [#165](https://github.com/mdhender/cairnage/issues/165), [#206](https://github.com/mdhender/cairnage/issues/206) |
 | CHRT / KART | chart | kartografiere | Ported, always fails | [#151](https://github.com/mdhender/cairnage/issues/151) |
 | CLRW / FORB | claim\_reward | fordere\_Belohnung | Ported, always fails | [#95](https://github.com/mdhender/cairnage/issues/95), [#203](https://github.com/mdhender/cairnage/issues/203), [#204](https://github.com/mdhender/cairnage/issues/204) |
@@ -218,7 +217,7 @@ Costs 0 lines.
 
 **Not supported.**
 The original only renames `list` to VBA's `Array`, so a list means something only as an argument to `cast_spell` and `cast_item_spell`.
-Cairnage adds it with those orders; until then an order line with `list` is rejected.
+Those orders don't run this round ([#207](https://github.com/mdhender/cairnage/issues/207)), so an order line with `list` is rejected.
 
 ```text
 list()
@@ -499,7 +498,9 @@ Open issues: [#85](https://github.com/mdhender/cairnage/issues/85), [#86](https:
 
 ### CAIS / ZAGS: cast\_item\_spell / Zaubergegenstand
 
-**Not ported.**
+**No-op this round.**
+It compiles and charges its line cost, then finishes unsuccessfully on its first attempt without using time and reports that it isn't available in this round ([#207](https://github.com/mdhender/cairnage/issues/207)).
+The compiler checks the character and the item name; it doesn't check the targets or the urgency.
 
 ```text
 cast_item_spell(<character>,<item>[,<target(s)>,<urgent?>])
@@ -524,7 +525,9 @@ Costs 1 line.
 
 ### CASP / ZASP: cast\_spell / Zauberspruch
 
-**Not ported.**
+**No-op this round.**
+It compiles and charges its line cost, then finishes unsuccessfully on its first attempt without using time and reports that it isn't available in this round ([#207](https://github.com/mdhender/cairnage/issues/207)).
+The compiler checks the character, requires a spell formula (which may be empty) and rejects negative casting time; it doesn't check the later arguments.
 
 ```text
 cast_spell(<character>,<spell formula>[,<casting time>,<target(s)>,<focus item to use>,<ingredients>,<aura to use>,<go below 0% aura?>,<urgent?>,<effect factor desired>])

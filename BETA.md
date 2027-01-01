@@ -198,6 +198,7 @@ Finish trips within five days because later travel messages can disappear (#118)
 Fords and tolls are not enforced (#133).
 Charting fails (#151), and searches may need repeating (#105).
 Attacks, tactics, plunder, dungeons and crimes don't run this round: they cost their lines and report that they aren't available (#181).
+Spells don't run either: `cast_spell` and `cast_item_spell` cost their lines and report the same (#207).
 Keep your starting brief for local targets.
 
 Queued orders keep running until you revoke them.

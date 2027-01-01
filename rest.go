@@ -222,7 +222,7 @@ func (s *simulation) compileLine(ctx context.Context, m *playerMove, c catalog, 
 		}
 	case "FIND", "EXAB", "EXAH", "VBUI", "VTAV", "ENTB", "HIRE", "DISM", "SWPG", "SEFG", "APLD", "TRWO",
 		"ATK", "PLND", "EXDU", "ARR", "ASS", "CAPT", "FREE", "KIDN", "RSC", "SPY", "STRP",
-		"BFR", "CONV", "SEDC", "BRB", "THRT", "RVKN":
+		"BFR", "CONV", "SEDC", "BRB", "THRT", "RVKN", "CAIS":
 		targets = params[:min(1, len(params))]
 	case "TACT":
 		targets = params[min(1, len(params)):min(2, len(params))]

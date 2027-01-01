@@ -119,3 +119,45 @@ func TestUnavailableOrderNoTime(t *testing.T) {
 	}
 	checkValue(t, s.db, `SELECT count(*) FROM tdta_report WHERE id_report>0`, "0")
 }
+
+// #207: CASP and CAIS check only what their wrappers check before the
+// compile Stop, then finish like the other no-ops.
+func TestUnavailableMagicOrders(t *testing.T) {
+	s := restSimulation(t, unavailableFixture+`
+ INSERT INTO tfix_order(id_order_code,id_order_code_german,ds_order_name,ds_order_name_german,ds_basic_routine,dd_line_cost,
+ db_date_parameter,db_retry_parameter,db_repeat_parameter,db_executor_parameter,db_parallel_execution) VALUES
+ ('CASP','ZASP','cast_spell','Zauberspruch','myr_CASt_sPell',1,1,1,1,1,1),
+ ('CAIS','ZAGS','cast_item_spell','Zaubergegenstand','myr_CAst_Item_Spell',1,1,1,1,1,1);`)
+	inbox := writeMoves(t, map[string]string{"move.txt": `begin_Mys(7,11,pilot,31,Orchid)
+cast_spell("c#21","fire ball",0,"c#23",yes,-4)
+cast_item_spell("c#21","Wand","c#23")
+cast_spell("c#21","")
+cast_spell("c#21")
+cast_spell("c#21","fire ball",-1)
+cast_item_spell("c#21",-3)
+cast_item_spell("c#21","zz#5")
+end_Mys()`})
+	if err := CompileMoves(t.Context(), s.db, 7, inbox, filepath.Join(t.TempDir(), "checkpoint")); err != nil {
+		t.Fatal(err)
+	}
+	// Arguments after the compile Stop are unchecked; an empty formula passes.
+	checkValue(t, s.db, `SELECT group_concat(ds_order_line||'/'||printf('%g',dd_line_cost),';' ORDER BY id_order_to_be_executed) FROM tdta_order_to_be_executed`,
+		`myr_CASt_sPell('c#21','fire ball',0,'c#23','yes',-4)/1;myr_CAst_Item_Spell('c#21','Wand','c#23')/1;myr_CASt_sPell('c#21','')/1`)
+	checkValue(t, s.db, `SELECT dl_last_move_syntax_errors FROM tkey_Mystic_Realms_position WHERE id_position=11`, "4")
+	if _, err := s.db.ExecContext(t.Context(), `UPDATE tdta_order_to_be_executed SET dl_module_day=13`); err != nil {
+		t.Fatal(err)
+	}
+	skip := []string{"tdta_order_to_be_executed", "tdta_report", "trel_report_x_character", "trel_report_x_group", "tdta_simulation_log", "tdta_simulation_process", "tkey_Mystic_Realms_game", "sqlite_sequence"}
+	before := tableDump(t, s.db, skip...)
+	if err := s.executeOrders(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if after := tableDump(t, s.db, skip...); after != before {
+		t.Fatalf("world changed:\n%s\n---\n%s", before, after)
+	}
+	checkValue(t, s.db, `SELECT group_concat(fi_order_execution_status||'/'||dl_repeats_left,';' ORDER BY id_order_to_be_executed) FROM tdta_order_to_be_executed`, "5/0;5/0;5/0")
+	checkValue(t, s.db, `SELECT group_concat(dm_text||'|'||dm_text_german,';' ORDER BY id_report) FROM tdta_report JOIN trel_report_x_character ON fi_report=id_report WHERE fi_character=21`,
+		"CASP (cast_spell) isn't available in this round.|ZASP (Zauberspruch) ist in dieser Runde nicht verfügbar.;"+
+			"CAIS (cast_item_spell) isn't available in this round.|ZAGS (Zaubergegenstand) ist in dieser Runde nicht verfügbar.;"+
+			"CASP (cast_spell) isn't available in this round.|ZASP (Zauberspruch) ist in dieser Runde nicht verfügbar.")
+}

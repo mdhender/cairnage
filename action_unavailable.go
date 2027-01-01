@@ -10,7 +10,8 @@ import (
 
 // Combat, dungeon and criminal orders compile with their wrappers' checks
 // (morg_player_order_code) but do nothing this round (#181): Combat_Main
-// and the criminal module reach unconditional Stops.
+// and the criminal module reach unconditional Stops. CASP and CAIS do the
+// same (#207): both wrappers stop before the spell generator.
 func init() {
 	// opt and req are Check_Parameters_Correctness with missing allowed or not.
 	opt := func(i int, zero, negative bool) func([]argument) bool {
@@ -66,6 +67,10 @@ func init() {
 			return true
 		}}},
 		"STRP": {"myr_STRiP_prisoner", cg, []func([]argument) bool{target(0)}},
+		// The magic wrappers stop in compile mode after these checks, so
+		// later arguments are never checked (#207).
+		"CASP": {"myr_CASt_sPell", c, []func([]argument) bool{func(a []argument) bool { return !optionalMissing(a, 0) }, opt(1, true, false)}},
+		"CAIS": {"myr_CAst_Item_Spell", c, []func([]argument) bool{target(0)}},
 	} {
 		playerActions[code] = playerAction{routine: a.routine, kinds: a.kinds, maxParams: -1, run: (*simulation).unavailableOrder,
 			params: func(args []argument) bool {

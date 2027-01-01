@@ -75,7 +75,11 @@ func TestSeedWorld(t *testing.T) {
 	checkValue(t, world, `SELECT group_concat(u.id_soldier_unit||'/'||u.dl_amount||'/'||u.fi_owning_character||'/'||g.cf_ordering_game_position||'/'||g.fi_habitation||'/'||g.fi_map||'/'||g.fi_x_coord||'/'||g.fi_y_coord||'/'||x.dl_amount,';' ORDER BY u.id_soldier_unit)
 	 FROM tkey_soldier_unit u JOIN tkey_group g ON g.id_group=u.fi_group AND g.fi_leading_character=u.fi_owning_character JOIN trel_group_x_item x ON x.fi_group=g.id_group AND x.fi_item=2 WHERE u.id_soldier_unit>0`,
 		"100101/3/100001/21/0/10/20/10/350;100102/3/100002/22/90004/0/0/0/350;100103/2/100001/21/0/10/20/10/350;100104/2/100002/22/90004/0/0/0/350")
-	checkValue(t, world, `SELECT count(*) FROM tkey_character WHERE fi_group IN (100201,100202) OR fi_soul_in_group IN (100201,100202)`, "0")
+	// The second garrison starts empty at the same place, named apart.
+	checkValue(t, world, `SELECT group_concat(id_group||'/'||fi_leading_character||'/'||cf_ordering_game_position||'/'||fi_habitation||'/'||fi_map||'/'||fi_x_coord||'/'||fi_y_coord||'/'||ds_group_name||'/'||ds_group_name_german,';' ORDER BY id_group)
+	 FROM tkey_group WHERE id_group IN (100203,100204) AND NOT EXISTS(SELECT 1 FROM tkey_soldier_unit WHERE fi_group=id_group) AND NOT EXISTS(SELECT 1 FROM trel_group_x_item WHERE fi_group=id_group)`,
+		"100203/100001/21/0/10/20/10/Briar's soldiers (2)/Briars Soldaten (2);100204/100002/22/90004/0/0/0/Reed's soldiers (2)/Reeds Soldaten (2)")
+	checkValue(t, world, `SELECT count(*) FROM tkey_character WHERE fi_group BETWEEN 100201 AND 100204 OR fi_soul_in_group BETWEEN 100201 AND 100204`, "0")
 	checkValue(t, db, `SELECT count(*) FROM tkey_Spielteilnehmer`, "0")
 	for name, change := range map[string]func(*SeedPosition){
 		"stale owner":           func(p *SeedPosition) { p.ID = 1 },
@@ -84,10 +88,10 @@ func TestSeedWorld(t *testing.T) {
 		"other player's weapon": func(p *SeedPosition) { p.Characters[0].TravelWeapon = 145 },
 		"duplicate character":   func(p *SeedPosition) { p.Characters[1].ID = 100001 },
 		"unknown soldier type": func(p *SeedPosition) {
-			p.Characters[0].Soldiers = &SeedSoldiers{Group: 100203, Units: []SeedUnit{{ID: 100105, Type: 11, Amount: 3}}}
+			p.Characters[0].Soldiers = []SeedSoldiers{{Group: 100205, Units: []SeedUnit{{ID: 100105, Type: 11, Amount: 3}}}}
 		},
 		"duplicate soldiers": func(p *SeedPosition) {
-			p.Characters[0].Soldiers = &SeedSoldiers{Group: 100203, Units: []SeedUnit{{ID: 100101, Type: 10, Amount: 3}}}
+			p.Characters[0].Soldiers = []SeedSoldiers{{Group: 100205, Units: []SeedUnit{{ID: 100101, Type: 10, Amount: 3}}}}
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

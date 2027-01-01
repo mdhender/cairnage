@@ -1,7 +1,8 @@
 ; Direction 3 is east. Use the grassland one step east on your local map,
 ; then return to your starting coordinates. Stay outside settlements.
 ; Your men-at-arms, 3 in so#100101 and 2 in so#100103, guard your start
-; in group g#100201 with their own food. Soldier unit orders aren't available this round.
+; in group g#100201 with their own food. Group g#100203 waits empty
+; beside them. Soldier unit orders aren't available this round.
 
 move(c#100001,"3")
 forage(1,c#100001,1)

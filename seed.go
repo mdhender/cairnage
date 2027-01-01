@@ -30,10 +30,11 @@ type SeedCharacter struct {
 	Name                string
 	Class, TravelWeapon int
 	Items, Skills       map[int]int
-	Soldiers            *SeedSoldiers `json:",omitempty"`
+	Soldiers            []SeedSoldiers `json:",omitempty"`
 }
 
-// SeedSoldiers garrisons soldier units at the start in their own group.
+// SeedSoldiers garrisons soldier units at the start in their own group,
+// which may start empty.
 // The character leads the group without joining it, so the character's
 // own orders are unchanged. Food is stored with the group.
 type SeedSoldiers struct {
@@ -200,14 +201,16 @@ func (p SeedPosition) createCharacter(ctx context.Context, tx *sql.Tx, c SeedCha
 			return err
 		}
 	}
-	if u := c.Soldiers; u != nil {
-		return p.createSoldiers(ctx, tx, c, *u)
+	for i, g := range c.Soldiers {
+		if err := p.createSoldiers(ctx, tx, c, g, i); err != nil {
+			return err
+		}
 	}
 	return nil
 }
 
-func (p SeedPosition) createSoldiers(ctx context.Context, tx *sql.Tx, c SeedCharacter, g SeedSoldiers) error {
-	if g.Group <= 0 || g.Food < 0 || len(g.Units) == 0 {
+func (p SeedPosition) createSoldiers(ctx context.Context, tx *sql.Tx, c SeedCharacter, g SeedSoldiers, i int) error {
+	if g.Group <= 0 || g.Food < 0 {
 		return errors.New("invalid garrison")
 	}
 	// A town group has no map or coordinates.
@@ -215,9 +218,13 @@ func (p SeedPosition) createSoldiers(ctx context.Context, tx *sql.Tx, c SeedChar
 	if p.Town != 0 {
 		world = 0
 	}
+	en, de := c.Name+"'s soldiers", c.Name+"s Soldaten"
+	if i > 0 {
+		en, de = fmt.Sprintf("%s (%d)", en, i+1), fmt.Sprintf("%s (%d)", de, i+1)
+	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO tkey_group(id_group,fi_leading_character,fi_parent_group,fi_habitation,fi_map,fi_x_coord,fi_y_coord,
 	 ds_group_name,ds_group_name_german,cf_ordering_game_position,cf_ordering_game,cf_physical_game) VALUES(?,?,0,?,?,?,?,?,?,?,10,10)`,
-		g.Group, c.ID, p.Town, world, p.X, p.Y, c.Name+"'s soldiers", c.Name+"s Soldaten", p.ID); err != nil {
+		g.Group, c.ID, p.Town, world, p.X, p.Y, en, de, p.ID); err != nil {
 		return err
 	}
 	for _, u := range g.Units {

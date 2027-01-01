@@ -5,8 +5,9 @@
     "Characters": [
       {"ID": 100001, "Name": "Briar", "Class": 12, "TravelWeapon": 145,
        "Items": {"1": 25, "2": 20, "145": 1}, "Skills": {"2": 400, "13": 900},
-       "Soldiers": {"Group": 100201, "Food": 350, "Units": [
-         {"ID": 100101, "Type": 10, "Amount": 3}, {"ID": 100103, "Type": 10, "Amount": 2}]}}
+       "Soldiers": [{"Group": 100201, "Food": 350, "Units": [
+         {"ID": 100101, "Type": 10, "Amount": 3}, {"ID": 100103, "Type": 10, "Amount": 2}]},
+         {"Group": 100203}]}
     ]
   },
   {
@@ -15,8 +16,9 @@
     "Characters": [
       {"ID": 100002, "Name": "Reed", "Class": 17,
        "Items": {"1": 100, "2": 20}, "Skills": {"2": 400, "32": 900, "44": 900},
-       "Soldiers": {"Group": 100202, "Food": 350, "Units": [
-         {"ID": 100102, "Type": 10, "Amount": 3}, {"ID": 100104, "Type": 10, "Amount": 2}]}}
+       "Soldiers": [{"Group": 100202, "Food": 350, "Units": [
+         {"ID": 100102, "Type": 10, "Amount": 3}, {"ID": 100104, "Type": 10, "Amount": 2}]},
+         {"Group": 100204}]}
     ]
   }
 ]

@@ -42,7 +42,14 @@ func TestSeedWorld(t *testing.T) {
 	INSERT INTO tkey_dungeon_level(fi_dungeon,id_dungeon_level) VALUES(0,0);
 	INSERT INTO tfix_character_tactic(id_character_tactic) VALUES(0);
 	INSERT INTO tfix_celestial_rank(id_celestial_rank) VALUES(1);
-	INSERT INTO tfix_scenario_special_rank(id_scenario_special_rank) VALUES(1);`)
+	INSERT INTO tfix_scenario_special_rank(id_scenario_special_rank) VALUES(1);
+	INSERT INTO tkey_soldier_type(id_soldier_type,fi_race) VALUES(10,1);
+	INSERT INTO tfix_group_tactic(id_group_tactic) VALUES(0);
+	INSERT INTO tfix_operational_feint(id_operational_feint) VALUES(0);
+	INSERT INTO tfix_group_strategy(id_strategy) VALUES(0),(1);
+	INSERT INTO tfix_travel_mode(id_travel_mode) VALUES(0);
+	INSERT INTO tkey_rural_pop_group(fi_estate) VALUES(0);
+	INSERT INTO tkey_urban_pop_group(id_urban_pop_group) VALUES(0);`)
 	var source string
 	if err := db.QueryRow(`SELECT file FROM pragma_database_list WHERE name='main'`).Scan(&source); err != nil {
 		t.Fatal(err)
@@ -64,6 +71,11 @@ func TestSeedWorld(t *testing.T) {
 	checkValue(t, world, `SELECT count(*) FROM tkey_Mystic_Realms_position WHERE db_active AND dl_number_of_reports_sent_out=0`, "2")
 	checkValue(t, world, `SELECT fi_clinch_weapon FROM tkey_character JOIN tdta_equipment ON id_equipment=fi_current_equipment WHERE id_character=100001 AND fi_travel_equipment=fi_current_equipment AND fi_body_x_coord=20 AND fi_soul_y_coord=10`, "145")
 	checkValue(t, world, `SELECT fi_controlling_character FROM tkey_character WHERE id_character=100003 AND cf_ordering_game_position=22 AND fi_soul_in_habitation=90004`, "100002")
+	// Each garrison stays where its leader starts, outside the leader's own orders.
+	checkValue(t, world, `SELECT group_concat(u.id_soldier_unit||'/'||u.dl_amount||'/'||u.fi_owning_character||'/'||g.cf_ordering_game_position||'/'||g.fi_habitation||'/'||g.fi_map||'/'||g.fi_x_coord||'/'||g.fi_y_coord||'/'||x.dl_amount,';' ORDER BY u.id_soldier_unit)
+	 FROM tkey_soldier_unit u JOIN tkey_group g ON g.id_group=u.fi_group AND g.fi_leading_character=u.fi_owning_character JOIN trel_group_x_item x ON x.fi_group=g.id_group AND x.fi_item=2 WHERE u.id_soldier_unit>0`,
+		"100101/3/100001/21/0/10/20/10/210;100102/3/100002/22/90004/0/0/0/210")
+	checkValue(t, world, `SELECT count(*) FROM tkey_character WHERE fi_group IN (100201,100202) OR fi_soul_in_group IN (100201,100202)`, "0")
 	checkValue(t, db, `SELECT count(*) FROM tkey_Spielteilnehmer`, "0")
 	for name, change := range map[string]func(*SeedPosition){
 		"stale owner":           func(p *SeedPosition) { p.ID = 1 },
@@ -71,6 +83,12 @@ func TestSeedWorld(t *testing.T) {
 		"mixed location":        func(p *SeedPosition) { p.X, p.Y = 20, 10 },
 		"other player's weapon": func(p *SeedPosition) { p.Characters[0].TravelWeapon = 145 },
 		"duplicate character":   func(p *SeedPosition) { p.Characters[1].ID = 100001 },
+		"unknown soldier type": func(p *SeedPosition) {
+			p.Characters[0].Soldiers = &SeedSoldiers{ID: 100102, Group: 100202, Type: 11, Amount: 3}
+		},
+		"duplicate soldiers": func(p *SeedPosition) {
+			p.Characters[0].Soldiers = &SeedSoldiers{ID: 100101, Group: 100202, Type: 10, Amount: 3}
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := players[1]

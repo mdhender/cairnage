@@ -173,6 +173,13 @@ func formatNumber(v float64, german bool) string {
 // Fill_Template_String and Fill_Special_Templates (mstd_string_and_text:440,
 // 544). Insertions are strings, numbers or nil for Null.
 func (s *simulation) fillTemplate(ctx context.Context, t string, german bool, values []any) string {
+	return s.fillTemplateCase(ctx, t, german, values, true)
+}
+
+// fillTemplateCase is Fill_Template_String with b_capitalize_first_letter.
+// Without it only the first letter stays as it is; later sentences are
+// still capitalized.
+func (s *simulation) fillTemplateCase(ctx context.Context, t string, german bool, values []any, capitalizeFirst bool) string {
 	if len(values) == 0 {
 		return t
 	}
@@ -189,7 +196,9 @@ func (s *simulation) fillTemplate(ctx context.Context, t string, german bool, va
 	}
 	t = s.specialTemplates(ctx, t, german, values)
 	if dot := strings.Index(t, "."); dot >= 0 {
-		t = capitalize(t)
+		if capitalizeFirst {
+			t = capitalize(t)
+		}
 		for dot > 0 && dot < len(t)-2 {
 			if c := t[dot-1 : dot]; c != strings.ToUpper(c) {
 				t = t[:dot+2] + capitalize(t[dot+2:])

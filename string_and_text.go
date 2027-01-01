@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"math"
 	"strconv"
+	"strings"
 )
 
 // Number_Description (mstd_string_and_text:1225) with explicit zero and one
@@ -71,6 +72,26 @@ func (s *simulation) getText(ctx context.Context, id int) (en, de string, ok boo
 func (s *simulation) filledText(ctx context.Context, id int, en, de []any) (string, string) {
 	text, german, _ := s.getText(ctx, id)
 	return s.fillTemplate(ctx, text, false, en), s.fillTemplate(ctx, german, true, de)
+}
+
+// Concat_Sentences (mstd_string_and_text:1470): a space follows closing
+// punctuation; otherwise the texts are joined as they are.
+func concatSentences(a, b string) string {
+	first := strings.TrimRight(a, " ")
+	second := strings.TrimLeft(b, " ")
+	if first == "" {
+		return a + b
+	}
+	switch last := first[len(first)-1]; {
+	case strings.IndexByte(`.;:,!?'"`, last) >= 0:
+		return first + " " + second
+	case last == ')':
+		if second != "" && strings.IndexByte(`.;:,)!?'"`, second[0]) >= 0 {
+			return first + second
+		}
+		return first + " " + second
+	}
+	return a + b
 }
 
 // Concat_Texts (mstd_string_and_text) for one language.

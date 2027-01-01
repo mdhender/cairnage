@@ -1,6 +1,6 @@
 # Cairnage order reference
 
-Cairnage 0.30.0-alpha runs 39 of the 97 orders in the February 2008 catalog, and 8 of those 39 never succeed because of bugs in the original.
+Cairnage 0.31.0-alpha runs 45 of the 97 orders in the February 2008 catalog, and 10 of those 45 never succeed because of bugs in the original.
 Another 15 combat, dungeon and criminal orders compile but do nothing in this round.
 It also accepts all 9 conditional expressions and 10 of the 12 compiler controls (the other two are `;` comments, which are stripped, and `list`, which is rejected).
 
@@ -10,10 +10,10 @@ The summary tables give the quick answer; the details after them give the full s
 | Status | Count | Meaning |
 | ----- | ----- | ------- |
 | Ported | 22 | Runs as the original does, bugs included |
-| Ported, partly fails | 9 | Some forms or options fail the way they did in the original |
-| Ported, always fails | 8 | Compiles and queues, but a legacy bug stops every attempt |
+| Ported, partly fails | 13 | Some forms or options fail the way they did in the original |
+| Ported, always fails | 10 | Compiles and queues, but a legacy bug stops every attempt |
 | No-op | 15 | Compiles and costs its lines, but reports that it isn't available this round |
-| Not ported | 17 | The VBA has a routine; Cairnage doesn't run it yet |
+| Not ported | 11 | The VBA has a routine; Cairnage doesn't run it yet |
 | Not ported, no VBA routine | 5 | The recovered source has no routine to port |
 | Supported / stripped / not supported | 19 / 1 / 1 | Compiler controls and expressions |
 
@@ -129,7 +129,7 @@ The executor type is the catalog's; a ported order may accept fewer kinds of exe
 
 | Code (EN / DE) | English | German | Status | Open issues |
 | -------------- | ------- | ------ | ------ | ----------- |
-| ADTY / APFL | assign\_duty | auferlege\_Pflicht | Not ported | – |
+| ADTY / APFL | assign\_duty | auferlege\_Pflicht | Ported, always fails | [#95](https://github.com/mdhender/cairnage/issues/95), [#196](https://github.com/mdhender/cairnage/issues/196) |
 | APLD / BEAN | appoint\_leader | bestimme\_Anführer | Ported | [#162](https://github.com/mdhender/cairnage/issues/162) |
 | CALL / MOBI | call\_to\_arms | Mobilmachung | Not ported, no VBA routine | – |
 | CGRP / EGRP | create\_group | erschaffe\_Gruppe | Ported, partly fails | [#98](https://github.com/mdhender/cairnage/issues/98), [#99](https://github.com/mdhender/cairnage/issues/99), [#103](https://github.com/mdhender/cairnage/issues/103) |
@@ -137,14 +137,14 @@ The executor type is the catalog's; a ported order may accept fewer kinds of exe
 | DGRP / LGRP | dissolve\_group | löse\_Gruppe\_auf | Ported | [#166](https://github.com/mdhender/cairnage/issues/166) |
 | JOGR / TGRU | join\_group | trete\_Gruppe\_bei | Ported, partly fails | [#100](https://github.com/mdhender/cairnage/issues/100), [#103](https://github.com/mdhender/cairnage/issues/103) |
 | LEGR / VGRU | leave\_group | verlasse\_Gruppe | Ported | [#97](https://github.com/mdhender/cairnage/issues/97), [#103](https://github.com/mdhender/cairnage/issues/103) |
-| RDTY / EPFL | relieve\_duty | entlasse\_von\_Pflicht | Not ported | – |
+| RDTY / EPFL | relieve\_duty | entlasse\_von\_Pflicht | Ported, partly fails | [#197](https://github.com/mdhender/cairnage/issues/197), [#198](https://github.com/mdhender/cairnage/issues/198), [#199](https://github.com/mdhender/cairnage/issues/199) |
 | REAO / WIAB | revoke\_all\_orders | widerrufe\_alle\_Befehle | Ported | [#185](https://github.com/mdhender/cairnage/issues/185) |
 | REOR / WIBE | revoke\_orders | widerrufe\_Befehl | Ported | [#183](https://github.com/mdhender/cairnage/issues/183), [#184](https://github.com/mdhender/cairnage/issues/184) |
 | SEFG / EGRU | separate\_from\_group | entferne\_von\_Gruppe | Ported, partly fails | [#186](https://github.com/mdhender/cairnage/issues/186), [#187](https://github.com/mdhender/cairnage/issues/187) |
-| SETA | set\_account\_parameter | setze\_Kontoparameter | Not ported | – |
-| SETC | set\_character\_parameter | setze\_Charakterparameter | Not ported | – |
-| SETG | set\_group\_parameter | setze\_Gruppenparameter | Not ported | – |
-| SETP | set\_position\_parameter | setze\_Positionsparameter | Not ported | – |
+| SETA | set\_account\_parameter | setze\_Kontoparameter | Ported, always fails | [#195](https://github.com/mdhender/cairnage/issues/195) |
+| SETC | set\_character\_parameter | setze\_Charakterparameter | Ported, partly fails | [#190](https://github.com/mdhender/cairnage/issues/190), [#191](https://github.com/mdhender/cairnage/issues/191), [#192](https://github.com/mdhender/cairnage/issues/192), [#193](https://github.com/mdhender/cairnage/issues/193) |
+| SETG | set\_group\_parameter | setze\_Gruppenparameter | Ported, partly fails | [#190](https://github.com/mdhender/cairnage/issues/190), [#191](https://github.com/mdhender/cairnage/issues/191), [#192](https://github.com/mdhender/cairnage/issues/192) |
+| SETP | set\_position\_parameter | setze\_Positionsparameter | Ported, partly fails | [#190](https://github.com/mdhender/cairnage/issues/190), [#191](https://github.com/mdhender/cairnage/issues/191), [#192](https://github.com/mdhender/cairnage/issues/192), [#194](https://github.com/mdhender/cairnage/issues/194) |
 | SWPG / WEOB | switch\_parent\_group | wechsle\_Obergruppe | Ported | [#102](https://github.com/mdhender/cairnage/issues/102), [#164](https://github.com/mdhender/cairnage/issues/164) |
 | TACT / TAKT | set\_tactic | bestimme\_Taktik | No-op | [#181](https://github.com/mdhender/cairnage/issues/181) |
 | TRIT / ÜBGE | transfer\_item | übergebe\_Gegenstand | Ported | [#120](https://github.com/mdhender/cairnage/issues/120), [#121](https://github.com/mdhender/cairnage/issues/121), [#122](https://github.com/mdhender/cairnage/issues/122), [#126](https://github.com/mdhender/cairnage/issues/126), [#147](https://github.com/mdhender/cairnage/issues/147) |
@@ -1133,7 +1133,10 @@ Open issues: [#153](https://github.com/mdhender/cairnage/issues/153), [#160](htt
 
 ### ADTY / APFL: assign\_duty / auferlege\_Pflicht
 
-**Not ported.**
+**Ported, always fails.**
+Every order with a target stops at the search for the target, so no duty is ever assigned and no time is used.
+Without a target it fails with "no target", and without a duty type it fails with a warning only.
+Area targets can't be named here.
 
 ```text
 assign_duty(<char./group>,<target>,<duty type>[,<follow target?>])
@@ -1141,6 +1144,8 @@ auferlege_Pflicht(<Char./Gruppe>,<Ziel>,<Pflichttyp>[,<folge Ziel?>])
 ```
 
 Optional leading date offset, retries. Costs 1 line.
+
+Open issues: [#95](https://github.com/mdhender/cairnage/issues/95), [#196](https://github.com/mdhender/cairnage/issues/196).
 
 ### APLD / BEAN: appoint\_leader / bestimme\_Anführer
 
@@ -1234,7 +1239,10 @@ Open issues: [#97](https://github.com/mdhender/cairnage/issues/97), [#103](https
 
 ### RDTY / EPFL: relieve\_duty / entlasse\_von\_Pflicht
 
-**Not ported.**
+**Ported, partly fails.**
+Clears a character's current duty when you name that duty, for example `relieve_duty(c#100001,"to guard")`.
+Leaving the duty type out fails without a report, and a group's duty can never be cleared.
+It uses no time.
 
 ```text
 relieve_duty(<char./group>[,<duty type>])
@@ -1242,6 +1250,8 @@ entlasse_von_Pflicht(<Char./Gruppe>[,<Pflichttyp>])
 ```
 
 Optional leading date offset, retries. Costs 1 line.
+
+Open issues: [#197](https://github.com/mdhender/cairnage/issues/197), [#198](https://github.com/mdhender/cairnage/issues/198), [#199](https://github.com/mdhender/cairnage/issues/199).
 
 ### REAO / WIAB: revoke\_all\_orders / widerrufe\_alle\_Befehle
 
@@ -1292,7 +1302,9 @@ Open issues: [#186](https://github.com/mdhender/cairnage/issues/186), [#187](htt
 
 ### SETA: set\_account\_parameter / setze\_Kontoparameter
 
-**Not ported.**
+**Ported, always fails.**
+The first argument is your position number; another number is refused.
+For your own position every order ends in an error with no report text, and nothing changes.
 
 ```text
 set_account_parameter(<executor>,<parameter type1>,<parameter value1>,...)
@@ -1301,9 +1313,28 @@ setze_Kontoparameter(<Ausführender>,<Parametertyp1>,<Parameterwert1>,...)
 
 Costs 1 line.
 
+Open issues: [#195](https://github.com/mdhender/cairnage/issues/195).
+
 ### SETC: set\_character\_parameter / setze\_Charakterparameter
 
-**Not ported.**
+**Ported, partly fails.**
+Sets one or more of a living character's settings, given as pairs of a field number and a value.
+The catalog's `$` constants aren't supported: give the number, and `True` or `False` (or 1 and 0) for yes/no fields.
+Each pair is reported; the order is fully successful only if every pair is valid, and it uses no time.
+
+| Field | Setting | Value |
+| ----- | ------- | ----- |
+| 1–7 | Use appellation in name, appellation as prefix, first name, family name, origin, title, title as prefix | yes/no |
+| 8, 9 | Detailed play, detailed report | yes/no |
+| 10, 11 | Familiar transfers spells, abilities | yes/no |
+| 12 | Travel incognito | yes/no |
+| 13 | Accept items from strangers | yes/no |
+| 14 | Stealth | 0 to 1 |
+| 15 | Title of choice | title number or name the character holds |
+| 16 | Combat tactic | number or name |
+
+An invalid value keeps the old setting and is reported as the opposite of it.
+Choosing no title (15, 0) ends the order with no report text.
 
 ```text
 set_character_parameter(<character>,<parameter type1>,<parameter value1>,...)
@@ -1312,9 +1343,25 @@ setze_Charakterparameter(<Charakter>,<Parametertyp1>,<Parameterwert1>,...)
 
 Optional leading date offset. Costs 1 line.
 
+Open issues: [#190](https://github.com/mdhender/cairnage/issues/190), [#191](https://github.com/mdhender/cairnage/issues/191), [#192](https://github.com/mdhender/cairnage/issues/192), [#193](https://github.com/mdhender/cairnage/issues/193).
+
 ### SETG: set\_group\_parameter / setze\_Gruppenparameter
 
-**Not ported.**
+**Ported, partly fails.**
+Sets a group's settings, given as field number and value pairs like SETC.
+
+| Field | Setting | Value |
+| ----- | ------- | ----- |
+| 1, 2 | Strategy, default strategy | number or name |
+| 3 | Combat tactic | number; an unknown one is reported but not stored |
+| 4 | Stealth | 0 to 1 |
+| 5–7 | Accept characters, items, soldiers from strangers | yes/no |
+| 8, 9 | Minimum and maximum size of hostile groups | number; the minimum can't exceed the maximum |
+| 10 | Accept an honor duel | yes/no |
+| 11, 12 | English and German group name | text |
+| 13 | Operational feint | number or name |
+
+Give sizes as plain numbers: quoted sizes compare as text.
 
 ```text
 set_group_parameter(<group>,<parameter type1>,<parameter value1>,...)
@@ -1323,9 +1370,27 @@ setze_Gruppenparameter(<Gruppe>,<Parametertyp1>,<Parameterwert1>,...)
 
 Optional leading date offset. Costs 1 line.
 
+Open issues: [#190](https://github.com/mdhender/cairnage/issues/190), [#191](https://github.com/mdhender/cairnage/issues/191), [#192](https://github.com/mdhender/cairnage/issues/192).
+
 ### SETP: set\_position\_parameter / setze\_Positionsparameter
 
-**Not ported.**
+**Ported, partly fails.**
+Sets your position's settings, given as field number and value pairs, and reports them in the position's own section.
+For example, `set_position_parameter(6,1)` switches your reports to German, starting with that day's report.
+
+| Field | Setting | Value |
+| ----- | ------- | ----- |
+| 1 | Holiday replacement player | checked against maps instead of accounts, so it can't be set |
+| 2, 3 | Report and move mailing mode | number or name |
+| 4 | Compression format | number or name |
+| 5 | Password-protect compressed files | yes/no |
+| 6 | Reports in German | yes/no |
+| 7 | Default retries | number |
+| 8 | Default order urgency | yes/no |
+| 9 | Default map | number or name |
+| 10–12 | Translate messages, numeric report, show compiler report | yes/no |
+| 13–18 | Show position, character, building, habitation, estate, group data | yes/no |
+| 19, 20 | Group events by object, sort objects by ID | yes/no |
 
 ```text
 set_position_parameter(<parameter type1>,<parameter value1>,...)
@@ -1333,6 +1398,8 @@ setze_Positionsparameter(<Parametertyp1>,<Parameterwert1>,...)
 ```
 
 Costs 1 line.
+
+Open issues: [#190](https://github.com/mdhender/cairnage/issues/190), [#191](https://github.com/mdhender/cairnage/issues/191), [#192](https://github.com/mdhender/cairnage/issues/192), [#194](https://github.com/mdhender/cairnage/issues/194).
 
 ### SWPG / WEOB: switch\_parent\_group / wechsle\_Obergruppe
 

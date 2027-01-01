@@ -232,8 +232,10 @@ func (s *simulation) compileLine(ctx context.Context, m *playerMove, c catalog, 
 				targets = append(targets, params[i])
 			}
 		}
-	case "TRN":
+	case "TRN", "ADTY":
 		targets = params[:min(2, len(params))]
+	case "RDTY":
+		targets = params[:min(1, len(params))]
 	case "TEAC":
 		targets = append([]argument{params[0]}, params[min(4, len(params)):]...)
 	}

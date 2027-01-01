@@ -204,3 +204,8 @@ Queued orders keep running until you revoke them.
 `revoke_orders` cancels orders dated before today for every character of your position, not just the one you name (#183); give dates to narrow it.
 `revoke_all_orders` cancels your earlier queued orders and leaves later ones alone (#185).
 A `special_action` describes something no other order covers; the GM answers it between days, and your report carries the result.
+`set_position_parameter(6,1)` switches your reports to German, starting with that day's report, and `(6,0)` back to English.
+`set_character_parameter` and `set_group_parameter` take pairs of a field number and a value; use `True` or `False`, not `$YES`, and see [ORDERS.md](ORDERS.md) for the numbers.
+A rejected value keeps the old setting but is reported as its opposite (#191).
+`set_account_parameter` never changes anything (#195); ask the GM instead.
+`assign_duty` always fails (#95), and `relieve_duty` only works for a character when you name the current duty (#197, #199).

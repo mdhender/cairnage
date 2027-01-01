@@ -18,6 +18,7 @@ const (
 	gobArea       = 4 // id map, id2 x, id3 y
 	gobBuilding   = 5
 	gobDungeon    = 8 // id2 level
+	gobDuty       = 9
 	gobEstate     = 10
 	gobHabitation = 13
 	gobMap        = 15

@@ -162,4 +162,5 @@ Stay outdoors or stay in town: crossing the boundary fails (#95, #96).
 Finish trips within five days because later travel messages can disappear (#118).
 Fords and tolls are not enforced (#133).
 Charting fails (#151), and searches may need repeating (#105).
+Attacks, tactics, plunder, dungeons and crimes don't run this round: they cost their lines and report that they aren't available (#181).
 Keep your starting brief for local targets.

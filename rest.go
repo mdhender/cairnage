@@ -164,8 +164,9 @@ func (s *simulation) compileLine(ctx context.Context, m *playerMove, c catalog, 
 				allowed = []int{restCharacter, restGroup, restSoldier}
 			}
 			kinds, _ := json.Marshal(allowed)
+			// myr_REST and myr_PLuNDer pass no allowed types when compiling.
 			err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM tfix_game_object WHERE id_game_object BETWEEN 1 AND 39
-				AND (ds_input_letters=?1 OR (?2 AND ds_input_letters_german=?1)) AND (?3='REST' OR id_game_object IN (SELECT value FROM json_each(?4))))`, prefix, m.german, d.code, string(kinds)).Scan(&valid)
+				AND (ds_input_letters=?1 OR (?2 AND ds_input_letters_german=?1)) AND (?3 IN ('REST','PLND') OR id_game_object IN (SELECT value FROM json_each(?4))))`, prefix, m.german, d.code, string(kinds)).Scan(&valid)
 			if err != nil || !valid {
 				return o, false, err
 			}
@@ -189,8 +190,18 @@ func (s *simulation) compileLine(ctx context.Context, m *playerMove, c catalog, 
 		if len(params) == 1 {
 			targets = params
 		}
-	case "FIND", "EXAB", "EXAH", "VBUI", "VTAV", "ENTB", "HIRE", "DISM", "SWPG", "APLD", "TRWO":
+	case "FIND", "EXAB", "EXAH", "VBUI", "VTAV", "ENTB", "HIRE", "DISM", "SWPG", "APLD", "TRWO",
+		"ATK", "PLND", "EXDU", "ARR", "ASS", "CAPT", "FREE", "KIDN", "RSC", "SPY", "STRP":
 		targets = params[:min(1, len(params))]
+	case "TACT":
+		targets = params[min(1, len(params)):min(2, len(params))]
+	case "STEL": // Each amount followed by another parameter is a name (#182).
+		targets = params[:min(1, len(params))]
+		for i := 4; i+1 < len(params); i += 2 {
+			if params[i].text != "" {
+				targets = append(targets, params[i])
+			}
+		}
 	case "TRN":
 		targets = params[:min(2, len(params))]
 	case "TEAC":

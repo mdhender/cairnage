@@ -47,8 +47,8 @@ func TestSchedulerEligibility(t *testing.T) {
 	}
 	checkValue(t, db, `SELECT group_concat(event ORDER BY id) FROM events`, "2,7,1,status2,status1,9,10,11")
 	checkValue(t, db, `SELECT fi_simulation_process FROM tdta_order_to_be_executed WHERE fi_game=8`, "0")
-	checkValue(t, db, `SELECT count(*) FROM tdta_simulation_log WHERE db_error AND ds_entry_text LIKE 'Unsupported order %'`, "6")
-	checkValue(t, db, `SELECT count(*) FROM tdta_report WHERE fi_player_position=11 AND dm_text LIKE 'Unsupported order %'`, "6")
+	// EXDU and EXID are registered (#181); these queue lines have no arguments.
+	checkValue(t, db, `SELECT count(*) FROM tdta_report WHERE fi_player_position=11 AND dm_text='Unsupported order arguments.'`, "6")
 	checkValue(t, db, `SELECT count(*) FROM tdta_order_to_be_executed WHERE fi_order_execution_status=1`, "7")
 }
 

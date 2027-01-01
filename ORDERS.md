@@ -1,398 +1,1347 @@
-# Offline orders
+# Cairnage order reference
 
-The February 2008 `tfix_order` catalog has 97 entries.
-Cairnage 0.24.1-alpha handles 35 actions, recognizes 18 control and expression entries and strips comments.
-The other 43 entries are unavailable.
-This is a limited offline rehearsal, not a general-purpose turn processor.
+Cairnage 0.28.2-alpha runs 35 of the 97 orders in the February 2008 catalog, and 8 of those 35 never succeed because of bugs in the original.
+It also accepts all 9 conditional expressions and 9 of the 12 compiler controls (the last three are `;` comments, which are stripped, and `list` and `set_urgency`, which are rejected).
 
-## Move files
+Beta players can only use what's listed here, so this reference shows, for every catalog entry, its code, English and German syntax, whether it runs, and the open issues that affect it.
+The summary tables give the quick answer; the details after them give the full syntax.
 
-Use one private `.txt` file per position in the inbox.
-The first line is `begin_Mys(game, position, login, account, password)` and the last is `end_Mys()`.
-Keep credentials, inboxes, databases and reports out of Git.
-The compiler reads UTF-8 or Windows-1252 and removes everything after `;` (COMM), even inside quotes.
+| Status | Count | Meaning |
+| --- | --- | --- |
+| Ported | 19 | Runs as the original does, bugs included |
+| Ported, partly fails | 8 | Some forms or options fail the way they did in the original |
+| Ported, always fails | 8 | Compiles and queues, but a legacy bug stops every attempt |
+| Not ported | 36 | The VBA has a routine; Cairnage doesn't run it yet |
+| Not ported, no VBA routine | 5 | The recovered source has no routine to port |
+| Supported / stripped / not supported | 18 / 1 / 2 | Compiler controls and expressions |
 
-The examples below use synthetic character IDs.
-Use the IDs in your own position report.
-A line marked `OK` compiled successfully.
-Look under **Orders and events** for the result.
-An unsupported order or option incurs the game's syntax penalty and does not enter the queue.
+## Writing an order
+
+Each move file starts with `begin_Mys(game, position, login, account, password)` and ends with `end_Mys()`.
+Give the order by its English or German name (for example `rest` or `ruhe`) or by either code (`REST` or `RUHE`), in any letter case.
+The catalog's 11 synonyms, such as `visit_tavern` and `enter_dungeon`, are not accepted.
+
+Before the executor, an action can take an optional date offset and retry count, and some also take a repeat count; the details say which.
+The first quoted argument that isn't a date marks the start of the order's own arguments.
+An unsupported order or option costs the game's syntax penalty (0.1 lines in Game 10) and never enters the queue.
 An accepted order can still fail when the engine checks the actor or location.
 
-| Action (EN) | Action (DE)             | Example | Effect and limits |
-| ----------- | ----------------------- | ------- | ----------------- |
-| `REST`      | `ruhe`                  | `rest("c#21", 0.5)` | Recover freshness. Accepts characters, groups and soldier units. Days default to one. The source does not deduct the requested time ([#38](https://github.com/mdhender/cairnage/issues/38)). |
-| `TRN`       | `trainiere`             | `train("c#21", "sk#2", , 2)` | Spend two days practicing adventuring. Leave the teacher blank for self-study. The character needs at least 100 experience points in the skill. |
-| `TEAC`      | `lehre`                 | `teach("c#24", "sk#2", 2, 3, 1, "c#21")` | Offer two days of lessons at 3 per day, with one place reserved for character 21. The teacher spends the day even if nobody learns. Named instruction fails before payment ([#171](https://github.com/mdhender/cairnage/issues/171)). |
-| `TRWO`      | `behandle_Wunden`       | `treat_wounds("c#21", "c#24", 0.5)` | Attempt to treat a character or group. The original location check fails before first aid, even in the same place. No time, health or experience changes from treatment ([#168](https://github.com/mdhender/cairnage/issues/168)). |
-| `MOV`       | `bewege`                | `move("c#24", "33")` | Follow compass steps, 1 north clockwise through 8 northwest, over as many days as needed. Each day uses at most one travel day and returns unused hours. The order stays active (status 4) until arrival or a stop at the map edge, a bad step, a blocked route or a refused crossing. The optional minimum speed applies at area borders. Sightings are private and charting can be inaccurate ([#83](https://github.com/mdhender/cairnage/issues/83)). |
-| `MOVT`      | `bewege_zu`             | `move_to("c#24", "18/17")` | Travel in a straight line to coordinates (`x/y` or `map/x/y`) or to your own character, group or soldier unit, using the same options as `MOV`. Already there: no time is used. Settlements, buildings, dungeons, estates and other positions' objects are not supported as targets. |
-| `ENTH`      | `betrete_Stadt`         | `enter_habitation("g#31", "Porta")` | Enter a settlement from the surrounding area, as a character or group. A bug in the original makes every attempt fail after the location and status checks, with no time used and no movement ([#95](https://github.com/mdhender/cairnage/issues/95)). The options are accepted but have no effect. |
-| `EXIH`      | `verlasse_Stadt`        | `exit_habitation("g#31")` | Leave the current settlement. Same limitation as `ENTH` ([#95](https://github.com/mdhender/cairnage/issues/95), [#96](https://github.com/mdhender/cairnage/issues/96)). |
-| `ENTB`      | `betrete_Gebäude`       | `enter_building("c#21", "b#7")` | Enter an owned or allied building or public lodging. Other public buildings offer a visit without moving the visitor inside. A failed search or refusal can cost time. |
-| `EXIB`      | `verlasse_Gebäude`      | `exit_building("c#21")` | Leave for the surrounding area or settlement. Supply a building as the second argument to leave only that building. Estate exits can fail after charging time ([#155](https://github.com/mdhender/cairnage/issues/155)). |
-| `VBUI`      | `besuche_Gebäude`       | `visit_building("c#21", "b#7")` | Direct visits fail the original location check before any service or fee ([#95](https://github.com/mdhender/cairnage/issues/95)). Use `ENTB` for public services. |
-| `VTAV`      | `besuche_Tavernen`      | `visit_taverns("c#24", , 0.25, 1, 0, 2)` | Visit local taverns for a quarter day with urgency and listen for rumors up to significance 2. Leave the tavern blank. A named tavern fails, and the spending limit is ignored even when zero ([#153](https://github.com/mdhender/cairnage/issues/153)). |
-| `CGRP`      | `erschaffe_Gruppe`      | `create_group("c#21", "Scouts")` | Found a group at the character's location, with a generated name if none is given. If the character stands directly there, they become its leader. The report shows a stray `<#4+ID>` ([#99](https://github.com/mdhender/cairnage/issues/99)). Explicit locations, names over 70 characters and spots away from the area center are not supported ([#103](https://github.com/mdhender/cairnage/issues/103)). |
-| `HIRE`      | `heuer_an`              | `hire("c#21", "c#24", 1, 1, 60)` | Offer an existing character 60 per month. After the target come preparation days, urgency and monthly pay. Give a positive amount. A gift can cost money even on refusal. |
-| `DISM`      | `entlasse`              | `dismiss("c#21", "c#24", 0)` | Release a direct follower at the same place without waiting a day to prepare. Group membership, loyalty and the wage record remain. |
-| `JOGR`      | `trete_Gruppe_bei`      | `join_group("c#21", "g#31")` | Join a group at the same place, by name or ID. A group of another position accepts you only if you are military allies or it allows transfers. Add `, 0, 1` for a nonurgent bid to lead. Joining can succeed even if the bid fails. Hidden groups, other parts of the area, fleets and spirit space are not supported ([#103](https://github.com/mdhender/cairnage/issues/103)). |
-| `APLD`      | `bestimme_Anführer`     | `appoint_leader("g#31", "c#24", 0)` | Propose a new leader. The last argument sets urgency. The incumbent can refuse or quit, and the group can vote to keep even a departed leader ([#162](https://github.com/mdhender/cairnage/issues/162)). |
-| `SWPG`      | `wechsle_Obergruppe`    | `switch_parent_group("g#34", "g#31")` | Attach a top-level group to a parent. Allow more than ten work minutes per direct character or soldier. A group already under a parent cannot switch again. |
-| `DGRP`      | `löse_Gruppe_auf`       | `dissolve_group("g#34")` | Dissolve an empty group you still command. People, soldiers or direct stores prevent dissolution. Empty subgroups and their stores disappear too ([#166](https://github.com/mdhender/cairnage/issues/166)). |
-| `LEGR`      | `verlasse_Gruppe`       | `leave_group("c#21")` | Leave the current group, or the named one, and stay where it is. A departing leader hands on the leadership; the last one out leaves an empty group. The original's loyalty check never runs ([#97](https://github.com/mdhender/cairnage/issues/97)). |
-| `FOR`       | `sammle_Nahrung`        | `forage("g#31", 1)` | A character or group outside settlements, buildings and dungeons hunts for the given days. Soldiers in the group and its direct subgroups participate. Followers may refuse. Optional flags: urgent, fields, legal game only. Yield depends on skill, fertility, timber, season and wilderness. Each hunt lowers fertility. Direct soldier orders, water, large fields and magic tools are not supported. |
-| `TRIT`      | `übergebe_Gegenstand`   | `transfer_item("g#31", "c#21", 0, 1, "horse")` | Transfer between your characters and groups at the same place. After the urgent flag, give amount and item pairs. A negative amount gives that fraction of the holding. The search costs five minutes. The engine checks for ten minutes per item type without deducting them ([#121](https://github.com/mdhender/cairnage/issues/121)). Loyalty can prevent a transfer. Repeated items and continuous spell effects are unsupported. |
-| `EQUP`      | `ausrüste`              | `equip("c#21", 0, 0, 0, 0, 0, "horse")` | Select an existing travel (0) or combat (1) set. To replace its contents, list clinch, melee, secondary melee and ranged weapons, then mount and worn items. Use 0 for empty slots. Edits persist even if there is too little time to switch. Missing sets fail ([#140](https://github.com/mdhender/cairnage/issues/140)). Magic effects are inactive. |
-| `DITM`      | `zerstöre_Gegenstand`   | `destroy_item("g#31", 1, "dagger")` | Destroy items carried by a character or held in group stores. Use -1 for the full stack. Protected items remain. No time is deducted. Even partial destruction can produce broken replacements for the entire stack ([#146](https://github.com/mdhender/cairnage/issues/146)). Removing active spell effects is unsupported. |
-| `CRIT`      | `fertige_Gegenstand`    | `craft_item("c#21", 1, "Salt", 1, 2)` | Request an amount and item, optionally followed by days and recipe variation. The original first looks up variation zero, so ordinary recipes fail even with supplies ([#138](https://github.com/mdhender/cairnage/issues/138)). Groups with soldiers, encumbrance-dependent skills and breakable magic items are unsupported. |
-| `MARK`      | `Marktpreise`           | `market_prices("g#31")` | Note the local market's supply and a share of its prices. Exactness grows with trading skill; low exactness can show values as 0 ([#104](https://github.com/mdhender/cairnage/issues/104)). |
-| `BUY`       | `kaufe`                 | `buy("g#31", 10, "timber", 2)` | Buy in the local market with pairs of amount and item, each with an optional maximum price. Trading skill lowers prices. Running out of stock reads as running out of money ([#87](https://github.com/mdhender/cairnage/issues/87)). Estate food, buying from inside buildings and enchanted items are not supported. |
-| `SELL`      | `verkaufe`              | `sell("c#21", -1, "longsword", 5)` | Sell to the local market, with -1 for everything and an optional minimum price. Limited by storage and the merchants' cash. A completed sale reports half success ([#90](https://github.com/mdhender/cairnage/issues/90)); if the merchants run out of cash the seller gets nothing ([#89](https://github.com/mdhender/cairnage/issues/89)). Travelers cannot sell. |
-| `CHAT`      | `rede_mit`              | `chat("c#21", "c#24", 0)` | Talk with a character in the same settlement, building, dungeon or part of an area. Preparation days default to one; use 0 to talk the same day. You must find a hidden target first. With a shared language you learn the target's deeds and perhaps background, and the target's player gets a report. Locals, keywords, characters of your own position or information alliance, and rumors or stories are not supported. |
-| `FIND`      | `finde`                 | `find("g#31", "b#7", 0, 1, 0, 1)` | Search as a character or group for a settlement, building, dungeon, group, character or soldier unit. After preparation days (default 1), the flags allow searching inside settlements, dungeons and buildings respectively. All default to yes. This example skips dungeon interiors. A soldier executor compiles but cannot act ([#152](https://github.com/mdhender/cairnage/issues/152)). |
-| `CHRT`      | `kartografiere`         | `chart("c#21", 0)` | The original passes an empty location and rejects the order before recording sightings ([#151](https://github.com/mdhender/cairnage/issues/151)). Movement can still produce sightings. |
-| `EXAI`      | `untersuche_Gegenstand` | `examine_item("c#21", "ruby", 0)` | Examine an item carried by the character or their immediate group. Use 0 for appearance only. Omit it for details that depend on skill and time. Appraisals can be misleading and the last step can overrun the available time ([#149](https://github.com/mdhender/cairnage/issues/149), [#150](https://github.com/mdhender/cairnage/issues/150)). |
-| `EXAB`      | `untersuche_Gebäude`    | `examine_building("g#31", "b#7")` | The original fails its location check even for a visible building ([#95](https://github.com/mdhender/cairnage/issues/95)). Omitting the target inside a building also fails ([#148](https://github.com/mdhender/cairnage/issues/148)). |
-| `EXAH`      | `untersuche_Stadt`      | `examine_habitation("c#21")` | Defaults to the enclosing settlement. The same location check blocks the description and sightings ([#95](https://github.com/mdhender/cairnage/issues/95)). |
+The syntax lines come straight from the catalog. `[...]` marks optional arguments and `?` marks a yes/no flag.
+The executor type is the catalog's; a ported order may accept fewer kinds of executor, as noted in [ORDERS.md](https://github.com/mdhender/cairnage/blob/main/ORDERS.md), which also has worked examples.
 
-`ODDJ` excludes illegal work and optional flags.
-Some classes normally attempt criminal work even without the illegal flag.
-`ATK` stays unavailable: in the original every attack ends without combat ([#107](https://github.com/mdhender/cairnage/issues/107)).
+## Summary by order
 
-`BMYS` and `EMYS` delimit the move.
-`SD` changes the default day with `set_date(1)`.
-The first quoted non-date argument starts the runtime arguments.
-Before it, actions take optional date offset and retry count; REST, TRN, TEAC, TRWO, ODDJ, VBUI and VTAV also take a repeat count.
-Each action costs one line per scheduled execution in the recovered catalog.
-Game 10 charges 0.1 lines per syntax error.
+### Compiler control
 
-## Conditional orders
+| Code (EN / DE) | English | German | Status | Open issues |
+| -------------- | ------- | ------ | ------ | ----------- |
+| AND / UND | and | und | Supported | – |
+| BMYS | begin\_Mys | beginne\_Mys | Supported | – |
+| COMM / KOMM | ; | ; | Stripped | – |
+| EMYS | end\_Mys | beende\_Mys | Supported | – |
+| IF / WENN | if | wenn | Supported | – |
+| LIST | list | Liste | Not supported | – |
+| NOT / NCHT | not | nicht | Supported | – |
+| OR / ODER | or | oder | Supported | – |
+| SD | set\_date | setze\_Datum | Supported | [#27](https://github.com/mdhender/cairnage/issues/27) |
+| SU / SDR | set\_urgency | setze\_Dringlichkeit | Not supported | – |
+| THEN / DANN | then | dann | Supported | – |
+| XOR / ENOD | xor | entweder\_oder | Supported | – |
 
-The scheduler checks `IF` when the order comes up, using the results of earlier actions.
-If the condition is false, the action stays queued without spending a retry.
-The scheduler checks it again on the next eligible day, including after a restart.
+### Expressions
 
-```text
-walk: move("c#24", "3")
-if ORSU("walk") and HAST("c#24") >= 0.25 then rest("c#24", 0.25)
-if ISFO("c#25") and not INGR("c#25", "g#31") then join_group("c#25", "g#31")
-```
+| Code (EN / DE) | English | German | Status | Open issues |
+| -------------- | ------- | ------ | ------ | ----------- |
+| HASA / HATT | has\_ableness | hat\_Tauglichkeit | Supported | [#172](https://github.com/mdhender/cairnage/issues/172) |
+| HASI / HATG | has\_item | hat\_Gegenstand | Supported | – |
+| HAST / HATZ | has\_time\_left | hat\_Zeit\_übrig | Supported | – |
+| INBU / INGE | inside\_building | in\_Gebäude | Supported | – |
+| INGR | inside\_group | in\_Gruppe | Supported | – |
+| INHA / INSI | inside\_habitation | in\_Siedlung | Supported | – |
+| INSA / IMGG | in\_same\_area | im\_gleichen\_Gebiet | Supported | – |
+| ISFO / ISGM | is\_my\_follower | ist\_mein\_Gefolgsmann | Supported | – |
+| ORSU / BEER | order\_successful | Befehl\_erfolgreich | Supported | [#173](https://github.com/mdhender/cairnage/issues/173) |
 
-| Expression              | Result |
-| ----------------------- | ------ |
-| `ORSU("walk")`          | Success or half-success of the labeled order. Add `,$NO` before `)` to require full success. Labels can point forward or backward within this move only. A forward reference does not change execution order. |
-| `HASI("c#24", 1)`       | Amount of item 1 held directly by your character, group or building. A group's stores exclude members' personal items. |
-| `HAST("g#31")`          | Days left for your character, group or soldier unit. A group gets the least time remaining among its members. |
-| `HASA("c#24")`          | Current ableness. For groups, the original divides by group size after each member, so two fully able characters return 0.75 ([#172](https://github.com/mdhender/cairnage/issues/172)). |
-| `INGR("c#24", "g#31")`  | Direct membership only. A subgroup member does not count as a direct member of its parent. |
-| `INBU("c#24", "b#7")`   | Inside the building, looking through groups by default. A third argument of `$NO` requires direct entry. |
-| `INHA("c#24", "h#5")`   | Inside the settlement. The third and fourth arguments independently allow looking through groups and buildings. Both default to `$YES`. |
-| `INSA("c#24", "1/3/8")` | Two distinct objects in the same map square. Use objects you control or coordinates (`map/x/y` or `x/y` on the default map). |
-| `ISFO("c#25")`          | The character belongs to your position, including your main character. |
+### Character actions
 
-`HASI`, `HAST` and `HASA` return nonnegative numbers rounded to three decimal places.
-A number alone passes if nonzero.
-Use `=`, `<>`, `<`, `<=`, `>` or `>=` before combining numeric tests.
-Comparisons bind first, then `NOT`, `AND`, `OR` and `XOR`.
-Parentheses override that order.
-Use literal arguments only.
-Nested calls inside arguments and arbitrary formulas are unsupported.
-Each test except `ORSU` costs one line.
-When `ORSU` refers to a label, the compiler counts the other tests twice, even retaining one charge if the label is missing ([#173](https://github.com/mdhender/cairnage/issues/173)).
+| Code (EN / DE) | English | German | Status | Open issues |
+| -------------- | ------- | ------ | ------ | ----------- |
+| ARR / VHAF | arrest | verhafte | Not ported | – |
+| ASS / ATT | assassinate | Attentat | Not ported | – |
+| ATK / ANGR | attack | greife\_an | Not ported | [#82](https://github.com/mdhender/cairnage/issues/82), [#107](https://github.com/mdhender/cairnage/issues/107) |
+| BFR / FRND | befriend | freunde\_an | Not ported | – |
+| BRB / BST | bribe | besteche | Not ported | – |
+| BUY / KAUF | buy | kaufe | Ported | [#85](https://github.com/mdhender/cairnage/issues/85), [#86](https://github.com/mdhender/cairnage/issues/86), [#87](https://github.com/mdhender/cairnage/issues/87), [#128](https://github.com/mdhender/cairnage/issues/128) |
+| CAIS / ZAGS | cast\_item\_spell | Zaubergegenstand | Not ported | – |
+| CAPT / FANG | capture | nehme\_gefangen | Not ported | – |
+| CASP / ZASP | cast\_spell | Zauberspruch | Not ported | – |
+| CHAT / REDE | chat | rede\_mit | Ported | [#101](https://github.com/mdhender/cairnage/issues/101), [#106](https://github.com/mdhender/cairnage/issues/106), [#109](https://github.com/mdhender/cairnage/issues/109), [#125](https://github.com/mdhender/cairnage/issues/125), [#165](https://github.com/mdhender/cairnage/issues/165) |
+| CHRT / KART | chart | kartografiere | Ported, always fails | [#151](https://github.com/mdhender/cairnage/issues/151) |
+| CLRW / FORB | claim\_reward | fordere\_Belohnung | Not ported | – |
+| CONV / ÜBZG | convince | überzeuge | Not ported | – |
+| CRIT / FEGG | craft\_item | fertige\_Gegenstand | Ported, always fails | [#93](https://github.com/mdhender/cairnage/issues/93), [#138](https://github.com/mdhender/cairnage/issues/138), [#139](https://github.com/mdhender/cairnage/issues/139), [#143](https://github.com/mdhender/cairnage/issues/143) |
+| CWAR / ESTB | create\_warrant | erstelle\_Steckbrief | Not ported, no VBA routine | – |
+| DISM / ENTL | dismiss | entlasse | Ported | [#64](https://github.com/mdhender/cairnage/issues/64) |
+| DITM / ZGEG | destroy\_item | zerstöre\_Gegenstand | Ported | [#146](https://github.com/mdhender/cairnage/issues/146) |
+| ENTB / BEGE | enter\_building | betrete\_Gebäude | Ported | [#40](https://github.com/mdhender/cairnage/issues/40), [#72](https://github.com/mdhender/cairnage/issues/72), [#156](https://github.com/mdhender/cairnage/issues/156), [#157](https://github.com/mdhender/cairnage/issues/157), [#158](https://github.com/mdhender/cairnage/issues/158), [#159](https://github.com/mdhender/cairnage/issues/159) |
+| ENTH / BEST | enter\_habitation | betrete\_Stadt | Ported, always fails | [#95](https://github.com/mdhender/cairnage/issues/95), [#96](https://github.com/mdhender/cairnage/issues/96) |
+| EQUP / AUSR | equip | ausrüste | Ported, partly fails | [#140](https://github.com/mdhender/cairnage/issues/140), [#141](https://github.com/mdhender/cairnage/issues/141), [#145](https://github.com/mdhender/cairnage/issues/145) |
+| ESC / ENTK | escape | entkomme | Not ported | – |
+| EXAB / UTGB | examine\_building | untersuche\_Gebäude | Ported, always fails | [#95](https://github.com/mdhender/cairnage/issues/95), [#148](https://github.com/mdhender/cairnage/issues/148) |
+| EXAH / UTST | examine\_habitation | untersuche\_Stadt | Ported, always fails | [#95](https://github.com/mdhender/cairnage/issues/95) |
+| EXAI / UTGE | examine\_item | untersuche\_Gegenstand | Ported | [#149](https://github.com/mdhender/cairnage/issues/149), [#150](https://github.com/mdhender/cairnage/issues/150) |
+| EXDU / ERVE | explore\_dungeon | erforsche\_Verlies | Not ported | – |
+| EXIB / VEGE | exit\_building | verlasse\_Gebäude | Ported, partly fails | [#155](https://github.com/mdhender/cairnage/issues/155), [#158](https://github.com/mdhender/cairnage/issues/158) |
+| EXID / VEVE | exit\_dungeon | verlasse\_Verlies | Not ported | – |
+| EXIH / VEST | exit\_habitation | verlasse\_Stadt | Ported, always fails | [#95](https://github.com/mdhender/cairnage/issues/95), [#96](https://github.com/mdhender/cairnage/issues/96) |
+| FIND | find | finde | Ported | [#105](https://github.com/mdhender/cairnage/issues/105), [#152](https://github.com/mdhender/cairnage/issues/152) |
+| FOR / NAHR | forage | sammle\_Nahrung | Ported | [#124](https://github.com/mdhender/cairnage/issues/124), [#126](https://github.com/mdhender/cairnage/issues/126), [#142](https://github.com/mdhender/cairnage/issues/142) |
+| FREE / FREI | free | lasse\_frei | Not ported | – |
+| HIRE / HEUE | hire | heuer\_an | Ported | [#58](https://github.com/mdhender/cairnage/issues/58), [#64](https://github.com/mdhender/cairnage/issues/64), [#127](https://github.com/mdhender/cairnage/issues/127), [#163](https://github.com/mdhender/cairnage/issues/163), [#167](https://github.com/mdhender/cairnage/issues/167) |
+| KIDN / ENTF | kidnap | entführe | Not ported | – |
+| MARK | market\_prices | Marktpreise | Ported | [#104](https://github.com/mdhender/cairnage/issues/104), [#128](https://github.com/mdhender/cairnage/issues/128) |
+| MOV / BEW | move | bewege | Ported | [#83](https://github.com/mdhender/cairnage/issues/83), [#113](https://github.com/mdhender/cairnage/issues/113), [#114](https://github.com/mdhender/cairnage/issues/114), [#115](https://github.com/mdhender/cairnage/issues/115), [#116](https://github.com/mdhender/cairnage/issues/116), [#117](https://github.com/mdhender/cairnage/issues/117), [#118](https://github.com/mdhender/cairnage/issues/118), [#119](https://github.com/mdhender/cairnage/issues/119), [#129](https://github.com/mdhender/cairnage/issues/129), [#130](https://github.com/mdhender/cairnage/issues/130), [#131](https://github.com/mdhender/cairnage/issues/131), [#132](https://github.com/mdhender/cairnage/issues/132), [#133](https://github.com/mdhender/cairnage/issues/133), [#134](https://github.com/mdhender/cairnage/issues/134), [#135](https://github.com/mdhender/cairnage/issues/135), [#136](https://github.com/mdhender/cairnage/issues/136), [#137](https://github.com/mdhender/cairnage/issues/137) |
+| MOVT / BEWZ | move\_to | bewege\_zu | Ported | [#83](https://github.com/mdhender/cairnage/issues/83), [#114](https://github.com/mdhender/cairnage/issues/114), [#115](https://github.com/mdhender/cairnage/issues/115), [#116](https://github.com/mdhender/cairnage/issues/116), [#117](https://github.com/mdhender/cairnage/issues/117), [#118](https://github.com/mdhender/cairnage/issues/118), [#129](https://github.com/mdhender/cairnage/issues/129), [#130](https://github.com/mdhender/cairnage/issues/130), [#131](https://github.com/mdhender/cairnage/issues/131), [#133](https://github.com/mdhender/cairnage/issues/133), [#134](https://github.com/mdhender/cairnage/issues/134), [#135](https://github.com/mdhender/cairnage/issues/135), [#136](https://github.com/mdhender/cairnage/issues/136), [#137](https://github.com/mdhender/cairnage/issues/137) |
+| ODDJ / ARBT | odd\_jobs | Gelegenheitsarbeiten | Ported, partly fails | [#84](https://github.com/mdhender/cairnage/issues/84) |
+| PLND | plunder | plündern | Not ported | – |
+| QUQU / AUFT | query\_quest | erfrage\_Auftrag | Not ported | – |
+| REST / RUHE | rest | ruhe | Ported | [#30](https://github.com/mdhender/cairnage/issues/30), [#38](https://github.com/mdhender/cairnage/issues/38), [#39](https://github.com/mdhender/cairnage/issues/39), [#40](https://github.com/mdhender/cairnage/issues/40), [#42](https://github.com/mdhender/cairnage/issues/42) |
+| RSC / RETT | rescue | rette | Not ported | – |
+| RVKN / ERWI | reveal\_knowledge | erzähle\_Wissen | Not ported | – |
+| SEDC / VRFÜ | seduce | verführe | Not ported | – |
+| SELL / VERK | sell | verkaufe | Ported | [#88](https://github.com/mdhender/cairnage/issues/88), [#89](https://github.com/mdhender/cairnage/issues/89), [#90](https://github.com/mdhender/cairnage/issues/90), [#91](https://github.com/mdhender/cairnage/issues/91), [#92](https://github.com/mdhender/cairnage/issues/92), [#111](https://github.com/mdhender/cairnage/issues/111), [#112](https://github.com/mdhender/cairnage/issues/112), [#128](https://github.com/mdhender/cairnage/issues/128) |
+| SEND | send\_message | sende\_Nachricht | Not ported | – |
+| SPAC / SPAK | special\_action | spezielle\_Aktion | Not ported | – |
+| SPSO / TESO | split\_soldier\_unit | teile\_Soldateneinheit | Not ported, no VBA routine | – |
+| SPY / SPIO | spy | spioniere | Not ported | – |
+| STEL | steal | stehle | Not ported | – |
+| STRP / PLGF | strip\_prisoner | plündere\_Gefangene | Not ported | – |
+| TEAC / LEHR | teach | lehre | Ported, partly fails | [#169](https://github.com/mdhender/cairnage/issues/169), [#170](https://github.com/mdhender/cairnage/issues/170), [#171](https://github.com/mdhender/cairnage/issues/171) |
+| THRT / DROH | threaten | bedrohe | Not ported | – |
+| TRN | train | trainiere | Ported, partly fails | [#169](https://github.com/mdhender/cairnage/issues/169), [#170](https://github.com/mdhender/cairnage/issues/170), [#171](https://github.com/mdhender/cairnage/issues/171) |
+| TRWO / BEWU | treat\_wounds | behandle\_Wunden | Ported, always fails | [#168](https://github.com/mdhender/cairnage/issues/168) |
+| VBUI / BGEB | visit\_building | besuche\_Gebäude | Ported, always fails | [#95](https://github.com/mdhender/cairnage/issues/95), [#159](https://github.com/mdhender/cairnage/issues/159) |
+| VTAV / BTAV | visit\_taverns | besuche\_Tavernen | Ported, partly fails | [#153](https://github.com/mdhender/cairnage/issues/153), [#160](https://github.com/mdhender/cairnage/issues/160), [#161](https://github.com/mdhender/cairnage/issues/161) |
 
-## Write the next move from your report
+### Organizational actions
 
-Find the group's location and leader in **Your world**.
-Follow any parent group to the outer group.
-In **Party details**, `g#31 member c#21` places character 21 in group 31.
-A roster entry alone gives no authority to order that character.
-Group and character display settings are independent.
-Roster health and the unwounded share of a soldier unit are estimates in quarters.
+| Code (EN / DE) | English | German | Status | Open issues |
+| -------------- | ------- | ------ | ------ | ----------- |
+| ADTY / APFL | assign\_duty | auferlege\_Pflicht | Not ported | – |
+| APLD / BEAN | appoint\_leader | bestimme\_Anführer | Ported | [#162](https://github.com/mdhender/cairnage/issues/162) |
+| CALL / MOBI | call\_to\_arms | Mobilmachung | Not ported, no VBA routine | – |
+| CGRP / EGRP | create\_group | erschaffe\_Gruppe | Ported, partly fails | [#98](https://github.com/mdhender/cairnage/issues/98), [#99](https://github.com/mdhender/cairnage/issues/99), [#103](https://github.com/mdhender/cairnage/issues/103) |
+| COSO / VESO | combine\_soldier\_units | vereinige\_Soldateneinheiten | Not ported, no VBA routine | – |
+| DGRP / LGRP | dissolve\_group | löse\_Gruppe\_auf | Ported | [#166](https://github.com/mdhender/cairnage/issues/166) |
+| JOGR / TGRU | join\_group | trete\_Gruppe\_bei | Ported, partly fails | [#100](https://github.com/mdhender/cairnage/issues/100), [#103](https://github.com/mdhender/cairnage/issues/103) |
+| LEGR / VGRU | leave\_group | verlasse\_Gruppe | Ported | [#97](https://github.com/mdhender/cairnage/issues/97), [#103](https://github.com/mdhender/cairnage/issues/103) |
+| RDTY / EPFL | relieve\_duty | entlasse\_von\_Pflicht | Not ported | – |
+| REAO / WIAB | revoke\_all\_orders | widerrufe\_alle\_Befehle | Not ported | – |
+| REOR / WIBE | revoke\_orders | widerrufe\_Befehl | Not ported | – |
+| SEFG / EGRU | separate\_from\_group | entferne\_von\_Gruppe | Not ported | – |
+| SETA | set\_account\_parameter | setze\_Kontoparameter | Not ported | – |
+| SETC | set\_character\_parameter | setze\_Charakterparameter | Not ported | – |
+| SETG | set\_group\_parameter | setze\_Gruppenparameter | Not ported | – |
+| SETP | set\_position\_parameter | setze\_Positionsparameter | Not ported | – |
+| SWPG / WEOB | switch\_parent\_group | wechsle\_Obergruppe | Ported | [#102](https://github.com/mdhender/cairnage/issues/102), [#164](https://github.com/mdhender/cairnage/issues/164) |
+| TACT / TAKT | set\_tactic | bestimme\_Taktik | Not ported | – |
+| TRIT / ÜBGE | transfer\_item | übergebe\_Gegenstand | Ported | [#120](https://github.com/mdhender/cairnage/issues/120), [#121](https://github.com/mdhender/cairnage/issues/121), [#122](https://github.com/mdhender/cairnage/issues/122), [#126](https://github.com/mdhender/cairnage/issues/126), [#147](https://github.com/mdhender/cairnage/issues/147) |
+| TRSO / ÜBSO | transfer\_soldier\_unit | übergebe\_Soldateneinheit | Not ported, no VBA routine | – |
 
-Check `c#21 item` for personal gear and `g#31 item` for shared stores.
-Money lines give the value per coin and the quantity held.
-Look for `provisions` before deciding whether to hunt.
-The original rounds quantities to three significant digits and can report stacks of 1,000 or more as zero ([#104](https://github.com/mdhender/cairnage/issues/104)).
-Skill lines show rounded effective levels and omit forgotten skills.
+## Syntax and details
 
-For example, if `c#21 item #8 cloak` appears and the travel set exists, use `equip("c#21", 0, 0, 0, 0, 0, 0, "#8")` to replace that set with just the cloak.
-Use `0` for travel or `1` for combat, regardless of the set ID.
-The `(current)` marker identifies the active set.
-A set lists selected gear, so check that the character actually carries it.
-Follow with `move("g#31", "3")`.
-After arrival outdoors, use `forage("g#31", 1)` in the next move and check group stores again.
+### Compiler control
 
-## Recruit and reorganize
+### AND / UND: and / und
 
-Choose an independent character at your location.
-`HIRE` can take the whole day.
-Check the next report for control before issuing `join_group("c#24", "g#31")`.
-Hiring pays an advance from available funds without moving the recruit.
-A partial success can leave the character independent.
-An omitted offer fails.
-An already controlled target or a zero offer can trigger a handled error ([#163](https://github.com/mdhender/cairnage/issues/163)).
-Generating a new recruit by class, recruiting someone with followers, walking to another subarea and retaliation by rumor, arrest or combat are unsupported.
-
-Check the leader after `APLD`.
-Command follows the new leader's position, even if the nominee is outside the party.
-Use `SWPG` only with a nearby, unrelated group you control.
-The original checks neither distance nor consent and can create a parent cycle ([#164](https://github.com/mdhender/cairnage/issues/164), [#102](https://github.com/mdhender/cairnage/issues/102)).
-Before `DGRP`, transfer stores out of every subgroup.
-Cairnage rejects deletion involving separated bodies left behind, people in deeper subgroups or a dungeon cache.
-
-## Practice a skill
-
-Use `train("c#21", "sk#2")` for one day of self-study.
-After the skill, the optional arguments are teacher, days, pure training time and maximum daily fee.
-Allow more than 20 minutes per session.
-Other work can stretch two days of study over several calendar days.
-The default counts time spent learning.
-Pure mode counts experience toward the goal and also stops when the time budget runs out.
-The character can abandon ineffective study after three days.
-Check the completion report for experience: the original can award it and then report a time error on the next day ([#169](https://github.com/mdhender/cairnage/issues/169)).
-
-Only individual characters can train or teach here.
-Group and soldier pupils are unsupported.
-After the subject, `teach` takes days, daily fee, class size and an optional list of accepted characters.
-The defaults are one day, no fee and ten places.
-`train("c#21", "sk#2", "c#24", 2)` requests that teacher.
-Waiting for an absent teacher costs the pupil the day.
-Even a matching teacher or guild cannot pass the original location check.
-A failed lesson can leave the pupil unavailable for other orders.
-Languages (`la#`) require a teacher and cannot be learned by self-study.
-
-## Traveling as a party
-
-Use `move("g#31", "33")` to travel two areas east or `move_to("g#31", "18/17")` to head for coordinates.
-Give the order to the outer group, not to each member.
-The group must stand directly in an area.
-Characters, soldier units and direct subgroups travel with it.
-A solo character must also stand directly in an area.
-
-The member with the least time limits the travel day.
-Everyone spends the time used, and nobody ends with more than that starting limit.
-The slowest walker sets the pace before adjustments for party size, leadership, tactics and guides.
-Each group shares the weight of its members' gear and passengers separately.
-The original drops ordinary group stores from the load calculation ([#129](https://github.com/mdhender/cairnage/issues/129)).
-
-A rider must carry the mount selected in their travel equipment.
-If the horse is in group stores, use the `TRIT` and `EQUP` examples above before moving.
-Start outdoors for travel rehearsals because `EXIH` cannot take a buyer out of town ([#95](https://github.com/mdhender/cairnage/issues/95)).
-Speed also depends on terrain, weather, day or night, ableness, armor, load and scouting.
-
-After the traveler and route, the optional arguments are minimum speed, preferred mode, enforce mode, night travel, prefer downstream, prefer left stream, use roads and pay tolls.
-Leave a slot empty for its default.
-By default the engine selects the fastest available mode and uses roads.
-Modes are 1 walk, 2 fly, 3 sail and 4 swim.
-For example, `move("g#31", "3", , 3, True)` requires sailing.
-`move("g#31", "33", , , , , , , False, False)` disables the road bonus and toll permission.
-The report can still mention the road ([#137](https://github.com/mdhender/cairnage/issues/137)).
-
-Routes can follow river and coastal edges.
-A slow crossing can stop the party at the near bank.
-The recovered engine records fords and toll preferences but does not require a ford, collect tolls or use special connections ([#133](https://github.com/mdhender/cairnage/issues/133)).
-Currents, day-only travel, separated souls, mutations, scouting or charting utensils and mounted soldiers in subgroups remain unsupported.
-
-An unfinished journey continues automatically.
-Check the group's location in **Your world** on later days because the original leaves continuation messages in the first day's report ([#118](https://github.com/mdhender/cairnage/issues/118)).
-
-## Buildings and local services
-
-Use a solo character for `ENTB` and `VTAV`.
-The original can reject a group with direct character members as enslaved even when everyone is free ([#40](https://github.com/mdhender/cairnage/issues/40)).
-Public services check the building's condition, room size, carried items and local attitudes.
-A visit can provide rest, treatment or information.
-The fee limits the affordable stay in half-day increments, but the original never collects it ([#159](https://github.com/mdhender/cairnage/issues/159)).
-
-`visit_taverns("c#24")` requests one day in a settlement with at least 100 inhabitants and adequate food and luxury goods.
-Visitors spend their own coins first.
-The group covers shortfalls and soldiers, although the affordability check reads group 12's balance ([#153](https://github.com/mdhender/cairnage/issues/153)).
-Omit the final significance argument to skip rumors.
-A positive value reserves 40% of the visit for listening.
-Visitors can meet residents, learn rumors, gamble or wake up with a hangover.
-Reports omit pictures and condense descriptions.
-Online sites, magical services, dungeon adventures, combat, robbery, quests and private story exchanges remain unavailable.
-
-## Rehearsal and restart
-
-`go test . -run '^TestCondition' -count=1` checks live values, skipped orders, label resolution, syntax errors and a retry after reopening the database.
-
-`go test . -run '^TestOfflineTraining$' -count=1` runs four days, reopens the world and checks the teaching order, self-study experience, completion status and database integrity.
-
-`go test . -run '^TestOfflineSubgroups$' -count=1` attaches one party and dissolves another.
-It verifies that a second position cannot dissolve the first party, then checks the saved groups, private reports and database integrity after restart.
-
-`go test . -run '^TestOfflineVisits$' -count=1` starts one character outdoors and another already in town.
-The first enters and leaves public lodging and tries a direct visit.
-The second pays for a tavern visit.
-The test reopens the database and checks both locations, the orders, payment, private reports and integrity.
-Neither character crosses a settlement boundary.
-
-`go test . -run '^TestOfflineDiscovery$' -count=1` starts two positions in the same settlement.
-One finds a hidden building and examines a ruby.
-Only that player receives the results.
-After restart the completed orders remain, but `FIND` saves no new location knowledge ([#105](https://github.com/mdhender/cairnage/issues/105)).
-`CHAT` runs its own search without looking inside other places.
-Searches and examinations do not support breakable magical tools.
-
-`go test . -run '^TestOfflinePartyReports$' -count=1` starts two parties outdoors with equipment sets and gear.
-Both players use their private reports to equip and travel, then submit fresh foraging orders after restart.
-The test checks the resulting food stores, privacy and database integrity.
-
-`go test . -run '^TestOfflineTwoPositions$' -count=1` runs both daily turns and two consecutive five-day turns.
-The five-day scenario issues initial reports, reopens the completed world for fresh moves and replays the first day of turn two.
-It checks private results, costs, queued orders, saved possessions, training and database integrity.
-
-### Seed the two Perditia starts
-
-Use a fresh directory and the pristine Game 10 copy.
-Keep all output local.
-Each run generates new synthetic passwords inside the private move templates.
-Never substitute exchange credentials or reuse templates from a different seed.
-
-```sh
-go run ./cmd/seed -source games/perditia/start.db -positions cmd/seed/example.json -out .cairnage-start
-```
-
-The [example](cmd/seed/example.json) uses separate account, position and character IDs.
-Use a unique alphanumeric login starting with a letter (12 characters maximum).
-Set either `X` and `Y` on map 10 or `Town` alone.
-List the main character first, followed by any direct followers.
-`Items` maps item IDs to quantities, `Skills` maps skill IDs to XP and `TravelWeapon` names an owned weapon for the travel set's clinch slot.
-Seeding rejects IDs still attached to orders, reports or cached owners, including position 1 on the clean snapshot ([#43](https://github.com/mdhender/cairnage/issues/43)).
-
-Run the one-day command below.
-Check for two day 226 reports in `.cairnage-initial/cycle-1/reports/`.
-Pair each report with only its matching `.cairnage-start/position-N.txt` and brief:
-
-- Position 21: [outdoors](cmd/seed/outdoors.txt).
-  Check the knife, foraging skill and grassland at (21,10).
-- Position 22: [town](cmd/seed/town.txt).
-  Check the shillings, food and adventuring skill.
-  The brief supplies local targets missing from the report.
-
-For the example only, assemble the first inbox without editing the database:
-
-```sh
-umask 077
-mkdir .cairnage-moves1 && (
-  set -e
-  for p in 21 22; do
-    brief=outdoors
-    if [ "$p" = 22 ]; then brief=town; fi
-    template=.cairnage-start/position-$p.txt
-    { head -1 "$template"; cat "cmd/seed/$brief.txt"; tail -1 "$template"; } > ".cairnage-moves1/position-$p.txt"
-  done
-)
-```
-
-Continue with the first five-day command.
-Check day 231 for both legs of the trip, foraging, paid work, timber and the training result.
-Training can award XP despite an error ([#169](https://github.com/mdhender/cairnage/issues/169)).
-The alternative school and hiring orders can trigger the known search warning ([#105](https://github.com/mdhender/cairnage/issues/105)).
-
-### Run two five-day turns
-
-Start with a private Game 10 copy prepared for two active positions, synthetic logins and an initial report due tomorrow.
-Use a fresh output directory each time.
-The simulator never delivers reports.
-After each run, read each position's own `cycle-*/reports/position-*.txt` and write a new inbox before continuing.
-
-```sh
-go run ./cmd/simulate -game 10 -source .cairnage-start/world.db -days 1 -out .cairnage-initial
-go run ./cmd/simulate -game 10 -source .cairnage-initial/world.db -days 5 -inbox .cairnage-moves1 -out .cairnage-turn1
-go run ./cmd/simulate -game 10 -source .cairnage-turn1/world.db -days 5 -inbox .cairnage-moves2 -out .cairnage-turn2
-```
-
-For example, if the town report shows character 21, skill 2 and the previous attempt at building 7, use these lines inside the next move:
+**Supported.**
 
 ```text
-seek: find(c#21,b#7,0)
-if ORSU("seek") then rest(1,c#21)
-train(2,c#21,sk#2)
+and()
+und()
 ```
 
-For the outdoor party, use the new group ID under **Your world**, for example `if HAST("g#31") > 0 then rest(1,g#31)`.
-The number before the executor is a day offset.
-Labels only refer to orders in the current move.
+Costs 0 lines.
 
-### Check private delivery on a fresh seed
+### BMYS: begin\_Mys / beginne\_Mys
 
-**Withhold both reports.** A wrong-position refusal reveals an unseen character's name and profession from an ID alone ([#175](https://github.com/mdhender/cairnage/issues/175)).
-Only the sender gets the refusal, but the text itself discloses the identity.
+**Supported.**
+First line of every move file.
 
-Run `python3 tools/rehearse.py` from the repository root with Python 3.9+ and the clean `games/perditia/start.db`.
-It runs the seed and simulation commands in a private temporary directory, inspects the actual English and German files and removes the directory on exit.
-It sends nothing.
-A nonzero exit blocks delivery.
-The current failure is the position 22 character name in position 21's day 236 report.
-
-| Report day | What to check |
-| ---------: | ------------- |
-|        226 | Both historical move headers are masked. After a simulated controller change, the new controller sees the follower's inventory and only the old controller gets the previously addressed event. |
-|        231 | The outdoor and town compiler summaries charge 2 and 3 lines respectively. Each includes only that player's orders. |
-|        236 | The wrong-owner order and the refused building visit each cost 1 line and exhaust 3 attempts. The false `HAST > 2` costs 2 lines and retains all 3 retries. The three direct-visit warnings on days 232–234 are [#95](https://github.com/mdhender/cairnage/issues/95). |
-|        241 | Both positions receive a report. The scout returns to (20,10). The town's missing move adds no compiler feedback or submission. The false order still has 3 retries. The town can submit `odd_jobs(c#100002)` next. |
-
-### Recover a failed day without repeating moves
-
-Quarantine the entire failed run, including any reports already written.
-Never restart from its partial `world.db`.
-For a failure on day 232, the first day after the day 231 report, verify that `cycle-1/before.db` and `cycle-1/moves/` contain the pending day and the complete original submissions.
-If either is missing or incomplete, return to the last completed world and its preserved inputs instead.
-Replay exactly one day in a new directory:
-
-```sh
-go run ./cmd/simulate -game 10 -days 1 -source .cairnage-turn2/cycle-1/before.db -inbox .cairnage-turn2/cycle-1/moves -out .cairnage-replay
+```text
+begin_Mys(<game>,<position>,<name>,<account>,<password>[,<compile date>])
+beginne_Mys(<Spiel>,<Position>,<Name>,<Konto>,<Kodewort>[<Kompilierdatum>])
 ```
 
-Check that day 232 is complete and idle.
-No report is due yet.
-The rehearsal forces report generation to fail, then compares the replay with an independent successful day: characters, holdings, skills, market stock, positions, costs, queue, retries, events and recipients.
-Only compare that day for equality.
-Later cycles reseed from the clock.
+Costs 0 lines.
 
-For these two already compiled moves, resume the remaining four days **without an inbox**:
+### COMM / KOMM: ; / ;
 
-```sh
-go run ./cmd/simulate -game 10 -days 4 -source .cairnage-replay/world.db -out .cairnage-resumed
+**Stripped.**
+Everything after `;` is removed, even inside quotes.
+
+```text
+; [<comment>]
+; [<Kommentar>]
 ```
 
-Inspect `.cairnage-resumed/cycle-4/reports/` together with `.cairnage-resumed/world.db`.
-Require day 236 complete, one report per expected position, no duplicate charges, `PRAGMA integrity_check` returning `ok` and no `PRAGMA foreign_key_check` rows.
-Review all warnings and both files for disclosures before considering delivery.
-Use the resumed world for the next turn only after review.
+Costs 0 lines.
 
-### Beta decision: two prepared starts only
+### EMYS: end\_Mys / beende\_Mys
 
-Both Game 10 positions received reports on days 226, 231 and 236.
-Neither needed a database edit between turns.
-Day 232 replayed with matching characters, possessions, order results, costs, retries and report recipients.
-Both completed worlds and the replay returned `ok` from `PRAGMA integrity_check` and no rows from `PRAGMA foreign_key_check`.
+**Supported.**
+Last line of every move file.
 
-| Scope               | Rehearsal result |
-| ------------------- | ---------------- |
-| Unaided after setup | The outdoor player formed a party, equipped a knife, traveled east and foraged. The arrival report gave the new group ID and coordinates. The town player earned money, bought timber, found the school again and gained experience despite the training error. Both conditional rests ran. |
-| Prepared starts     | Start one player outdoors with gear and one in a populated settlement. Supply provisions, funds and relevant skills. Brief the town player on market stock, public buildings and a living independent recruit. The initial report lacked those targets. The school refused admission and the recruit declined after negotiations. An earlier attempt targeted a dead character and a tavern with a food shortage. |
-| Blocked             | Players cannot enter or leave settlements or use direct building visits ([#95](https://github.com/mdhender/cairnage/issues/95)). Standalone charting fails ([#151](https://github.com/mdhender/cairnage/issues/151)). A successful search does not persist new knowledge ([#105](https://github.com/mdhender/cairnage/issues/105)). |
+```text
+end_Mys()
+beende_Mys()
+```
 
-The wrong-owner test deliberately borrowed the town character ID from the other report.
-Only the sender saw the refusal.
-It cost one line, as did the refused direct visit.
-The false `HAST > 2` order stayed queued with all three retries and cost two lines including the test.
+Costs 0 lines.
 
-Before offering a journey between town and wilderness, decide separately whether to correct the settlement location check and test a round trip.
-To remove the starting brief, report visible local targets and market stock with usable IDs.
-Movement already supplied the arrival information for this route.
+### IF / WENN: if / wenn
 
-## Unavailable catalog entries
+**Supported.**
+Checked when the order comes up; a false condition keeps the order queued without spending a retry.
 
-| Family                                                                       | Codes |
-| ---------------------------------------------------------------------------- | ----- |
-| [Travel and access](https://github.com/mdhender/cairnage/issues/78)          | EXDU EXID |
-| [Groups and units](https://github.com/mdhender/cairnage/issues/79)           | ADTY CALL COSO RDTY SEFG SPSO TRSO |
-| [Encounters](https://github.com/mdhender/cairnage/issues/82)                 | ARR ASS ATK BFR BRB CAPT CONV CWAR ESC FREE KIDN PLND RSC SEDC SPY STEL STRP TACT THRT |
-| [Magic, pending spell guards](https://github.com/mdhender/cairnage/issues/4) | CAIS CASP |
-| Knowledge and quests                                                         | CLRW QUQU RVKN |
-| Settings, communication and other commands                                   | LIST REAO REOR SEND SETA SETC SETG SETP SPAC SU |
+```text
+if()
+wenn()
+```
+
+Costs 0 lines.
+
+### LIST: list / Liste
+
+**Not supported.**
+
+```text
+list()
+Liste()
+```
+
+Costs 1 line.
+
+### NOT / NCHT: not / nicht
+
+**Supported.**
+
+```text
+not()
+nicht()
+```
+
+Costs 0 lines.
+
+### OR / ODER: or / oder
+
+**Supported.**
+
+```text
+or()
+oder()
+```
+
+Costs 0 lines.
+
+### SD: set\_date / setze\_Datum
+
+**Supported.**
+Changes the default day for later orders.
+
+```text
+set_date([<new date>])
+setze_Datum([<neues Datum>])
+```
+
+Costs 0.1 lines.
+
+Open issues: [#27](https://github.com/mdhender/cairnage/issues/27).
+
+### SU / SDR: set\_urgency / setze\_Dringlichkeit
+
+**Not supported.**
+
+```text
+set_urgency(<new urgency>)
+setze_Dringlichkeit(<neue Dringlichkeit>)
+```
+
+Costs 1 line.
+
+### THEN / DANN: then / dann
+
+**Supported.**
+
+```text
+then()
+dann()
+```
+
+Costs 0 lines.
+
+### XOR / ENOD: xor / entweder\_oder
+
+**Supported.**
+
+```text
+xor()
+entweder_oder()
+```
+
+Costs 0 lines.
+
+### Expressions
+
+### HASA / HATT: has\_ableness / hat\_Tauglichkeit
+
+**Supported.**
+Two fully able group members return 0.75.
+
+```text
+has_ableness(<char./group/soldier unit>)
+hat_Tauglichkeit(<Char./Gruppe/Soldateneinheit>)
+```
+
+Costs 1 line.
+
+Open issues: [#172](https://github.com/mdhender/cairnage/issues/172).
+
+### HASI / HATG: has\_item / hat\_Gegenstand
+
+**Supported.**
+Group stores exclude members' personal items.
+
+```text
+has_item(<char./group/building>,<item>)
+hat_Gegenstand(<Char./Gruppe/Gebäude>,<Gegenstand>)
+```
+
+Costs 1 line.
+
+### HAST / HATZ: has\_time\_left / hat\_Zeit\_übrig
+
+**Supported.**
+A group returns its member with the least time left.
+
+```text
+has_time_left(<char./group/soldier unit>)
+hat_Zeit_übrig(<Char./Gruppe/Soldateneinheit>)
+```
+
+Costs 1 line.
+
+### INBU / INGE: inside\_building / in\_Gebäude
+
+**Supported.**
+
+```text
+inside_building(<own character/group>,<building>[,<ignore groups?>])
+in_Gebäude(<eigener Charakter/Gruppe>,<Gebäude>[,<ignoriere Gruppen?>])
+```
+
+Costs 1 line.
+
+### INGR: inside\_group / in\_Gruppe
+
+**Supported.**
+Direct membership only.
+
+```text
+inside_group(<own character/group/soldier unit>,<group>)
+in_Gruppe(<eigener Charakter/Gruppe/Soldateneinheit>,<Gruppe>)
+```
+
+Costs 1 line.
+
+### INHA / INSI: inside\_habitation / in\_Siedlung
+
+**Supported.**
+
+```text
+inside_habitation(<own character/group>,<habitation>[,<ignore groups?>,<ignore buildings?>])
+in_Siedlung(<eigener Charakter/Gruppe>,<Stadt>[,<ignoriere Gruppen?>,<ignoriere Gebäude?>])
+```
+
+Costs 1 line.
+
+### INSA / IMGG: in\_same\_area / im\_gleichen\_Gebiet
+
+**Supported.**
+
+```text
+in_same_area(<area or own building/character/group/habitation1>,<area or own building/character/group/habitation2>)
+im_gleichen_Gebiet(<Gebiet oder eigenes Gebäude/Charakt./Gruppe/Stadt1>,<Gebiet oder eigenes Gebäude/Charakt./Gruppe/Stadt2>)
+```
+
+Costs 1 line.
+
+### ISFO / ISGM: is\_my\_follower / ist\_mein\_Gefolgsmann
+
+**Supported.**
+
+```text
+is_my_follower(<character>)
+ist_mein_Gefolgsmann(<Charakter>)
+```
+
+Costs 1 line.
+
+### ORSU / BEER: order\_successful / Befehl\_erfolgreich
+
+**Supported.**
+Success or half-success of a labeled order; add `$NO` to require full success.
+
+```text
+order_successful(<compiler tag>[,<include half successful?>])
+Befehl_erfolgreich(<Kompiliermarke>[,<auch halberfolgreiche?>])
+```
+
+Costs 0 lines.
+
+Open issues: [#173](https://github.com/mdhender/cairnage/issues/173).
+
+### Character actions
+
+### ARR / VHAF: arrest / verhafte
+
+**Not ported.**
+
+```text
+arrest(<char./group>,<target character>[,<preparation days>,<urgent?>,<bribe amount>])
+verhafte(<Char./Gruppe>,<betroffener Charakter>[,<Vorbereitungstage>,<dringlich?>,<Bestechungssumme>])
+```
+
+Optional leading date offset, retries. Costs 1 line.
+
+### ASS / ATT: assassinate / Attentat
+
+**Not ported.**
+
+```text
+assassinate(<character>,<target character>[,<preparation days>,<urgent?>,<enter target building?>,<bribe amount>])
+Attentat(<Charakter>,<betroffener Charakter>[,<Vorbereitungstage>,<dringlich?>,<betrete Zielgebäude?>,<Bestechungssumme>])
+```
+
+Optional leading date offset, retries. Costs 1 line.
+
+### ATK / ANGR: attack / greife\_an
+
+**Not ported.**
+Left out on purpose: in the original every attack ends without combat.
+
+```text
+attack(<char./group>,<target char./group/building/estate/habitation>[,<urgent?>,<maximum number of enemies>,<take prisoners?>])
+greife_an(<Char./Gruppe>,<Zielchar./-gruppe/-gebäude/-landgut/-stadt>[,<dringlich?>,<maximale Anzahl Gegner>,<mache Gefangene?>])
+```
+
+Optional leading date offset, retries, repeats. Costs 1 line.
+
+Open issues: [#82](https://github.com/mdhender/cairnage/issues/82), [#107](https://github.com/mdhender/cairnage/issues/107).
+
+### BFR / FRND: befriend / freunde\_an
+
+**Not ported.**
+
+```text
+befriend(<character>,<target character>[,<preparation days>,<urgent?>,<bribe amount>])
+freunde_an(<Charakter>,<betroffener Charakter>[,<Vorbereitungstage>,<dringlich?>,<Bestechungssumme>])
+```
+
+Optional leading date offset, retries, repeats. Costs 1 line.
+
+### BRB / BST: bribe / besteche
+
+**Not ported.**
+
+```text
+bribe(<character>,<target character>[,<preparation days>,<urgent?>,<bribe amount>])
+besteche(<Charakter>,<betroffener Charakter>[,<Vorbereitungstage>,<dringlich?>,<Bestechungssumme>])
+```
+
+Optional leading date offset, retries, repeats. Costs 1 line.
+
+### BUY / KAUF: buy / kaufe
+
+**Ported.** Running out of stock reads as running out of money.
+
+```text
+buy(<char./group>,<amount1>,<item1>[,<max price1>,<amount2>,<item2>,<max price2>,...])
+kaufe(<Char./Gruppe>,<Menge1>,<Gegenstand1>[,<Maximalbetrag1>,<Menge2>,<Gegenstand2>,<Maximalbetrag2>,...])
+```
+
+Optional leading date offset, retries, repeats. Costs 1 line.
+
+Open issues: [#85](https://github.com/mdhender/cairnage/issues/85), [#86](https://github.com/mdhender/cairnage/issues/86), [#87](https://github.com/mdhender/cairnage/issues/87), [#128](https://github.com/mdhender/cairnage/issues/128).
+
+### CAIS / ZAGS: cast\_item\_spell / Zaubergegenstand
+
+**Not ported.**
+
+```text
+cast_item_spell(<character>,<item>[,<target(s)>,<urgent?>])
+Zaubergegenstand(<Charakter>,<Gegenstand>[,<Ziel(e)>,<dringender Befehl>])
+```
+
+Optional leading date offset, retries, repeats. Costs 1 line.
+
+### CAPT / FANG: capture / nehme\_gefangen
+
+**Not ported.**
+
+```text
+capture(<char./group>,<target character>[,<preparation days>,<urgent?>,<enter target?>,<bribe amount>])
+nehme_gefangen(<Char./Gruppe>,<betroffener Charakter>[,<Vorbereitungstage>,<dringlich?>,<betrete Zielgebäude?>,<Bestechungssumme>])
+```
+
+Optional leading date offset, retries. Costs 1 line.
+
+### CASP / ZASP: cast\_spell / Zauberspruch
+
+**Not ported.**
+
+```text
+cast_spell(<character>,<spell formula>[,<casting time>,<target(s)>,<focus item to use>,<ingredients>,<aura to use>,<go below 0% aura?>,<urgent?>,<effect factor desired>])
+Zauberspruch(<Charakter>,<Zauberformel>[,<Zauberzeit>,<Ziel(e)>,<Gegenstand als Fokus>,<Zutaten>,<benutze Aura>,<gehe unter 0% Aura>,<dringlich?>,<gewünschter Effektfaktor>])
+```
+
+Optional leading date offset, retries, repeats. Costs 1 line.
+
+### CHAT / REDE: chat / rede\_mit
+
+**Ported.**
+Talk with a character nearby; keywords, rumors and stories are not supported.
+
+```text
+chat(<character>[,<target character>,<days doing this>,<urgent?>,<print ids?>,<keyword1>,<keyword2>,...])
+rede_mit(<Charakter>[,<Zielcharakter>,<Ausführungstage>,<dringlich?>,<zeige Id-Nummern?>,<Stichwort1>,<Stichwort2>,...])
+```
+
+Optional leading date offset, retries, repeats. Costs 1 line.
+
+Open issues: [#101](https://github.com/mdhender/cairnage/issues/101), [#106](https://github.com/mdhender/cairnage/issues/106), [#109](https://github.com/mdhender/cairnage/issues/109), [#125](https://github.com/mdhender/cairnage/issues/125), [#165](https://github.com/mdhender/cairnage/issues/165).
+
+### CHRT / KART: chart / kartografiere
+
+**Ported, always fails.**
+The original passes an empty location and rejects every order.
+
+```text
+chart(<char./group>[,<days doing this>,<game object type1>,...])
+kartografiere(<Char./Gruppe>[,<Ausführungstage>,<Spielweltobjekttyp1>,...])
+```
+
+Optional leading date offset, retries, repeats. Costs 1 line.
+
+Open issues: [#151](https://github.com/mdhender/cairnage/issues/151).
+
+### CLRW / FORB: claim\_reward / fordere\_Belohnung
+
+**Not ported.**
+
+```text
+claim_reward(<char./group>,<target character or building>[,<deed>,<character to deliver>,<give items even if incomplete?>])
+fordere_Belohnung(<Char./Gruppe>,<Zielcharakter oder -gebäude>[,<Tat>,<abzuliefernder Charakter>,<überlasse Gegenstände auch bei Mißerfolg?>])
+```
+
+Optional leading date offset, retries, repeats. Costs 1 line.
+
+### CONV / ÜBZG: convince / überzeuge
+
+**Not ported.**
+
+```text
+convince(<character>,<target character>[,<preparation days>,<urgent?>,<bribe amount>])
+überzeuge(<Charakter>,<betroffener Charakter>[,<Vorbereitungstage>,<dringlich?>,<Bestechungssumme>])
+```
+
+Optional leading date offset, retries, repeats. Costs 1 line.
+
+### CRIT / FEGG: craft\_item / fertige\_Gegenstand
+
+**Ported, always fails.** Ordinary recipes fail because the original first looks up variation zero.
+
+```text
+craft_item(<char./group>,<amount>,<item>[,<days doing this>,<variation>])
+fertige_Gegenstand(<Char./Gruppe>,<Summe>,<Gegenstand>[,<Ausführungstage>,<Variante>])
+```
+
+Optional leading date offset, retries, repeats. Costs 1 line.
+
+Open issues: [#93](https://github.com/mdhender/cairnage/issues/93), [#138](https://github.com/mdhender/cairnage/issues/138), [#139](https://github.com/mdhender/cairnage/issues/139), [#143](https://github.com/mdhender/cairnage/issues/143).
+
+### CWAR / ESTB: create\_warrant / erstelle\_Steckbrief
+
+**Not ported, no VBA routine.**
+
+```text
+create_warrant(<character>,<target>,<region>,<number of minor offenses>,<number of major offenses>,<offence description>,<bounty>[,<player's order?>,<bounty variation>])
+erstelle_Steckbrief(<Charakter>,<Ziel>,<Region>,<Anzahl der geringeren Vergehen>,<Anzahl der größeren Vergehen>,<Beschreibung der Vergehen>,<Kopfgeld>[,<Spielerbefehl?>,<Variation des Kopfgeldes>])
+```
+
+Optional leading date offset, retries. Costs 1 line.
+
+### DISM / ENTL: dismiss / entlasse
+
+**Ported.**
+Releases a direct follower at the same place.
+
+```text
+dismiss(<character>,<target character>[,<preparation days>,<urgent?>])
+entlasse(<Charakter>,<betroffener Charakter>[,<Vorbereitungstage>,<dringlich?>])
+```
+
+Optional leading date offset, retries. Costs 1 line.
+
+Open issues: [#64](https://github.com/mdhender/cairnage/issues/64).
+
+### DITM / ZGEG: destroy\_item / zerstöre\_Gegenstand
+
+**Ported.**
+No time is deducted; partial destruction can replace the whole stack.
+
+```text
+destroy_item(<char./group>,<amount1>,<item1>[,<amount2>,<item2>,...])
+zerstöre_Gegenstand(<Char./Gruppe>,<Menge1>,<Gegenstand1>[,<Menge2>,<Gegenstand2>,...])
+```
+
+Optional leading date offset, retries. Costs 1 line.
+
+Open issues: [#146](https://github.com/mdhender/cairnage/issues/146).
+
+### ENTB / BEGE: enter\_building / betrete\_Gebäude
+
+**Ported.**
+Enters owned, allied or public lodging; other public buildings offer a visit without moving inside.
+
+```text
+enter_building(<char./group>,<target building>[,<urgent?>])
+betrete_Gebäude(<Char./Gruppe>,<Zielgebäude>[,<dringlich?>])
+```
+
+Optional leading date offset, retries. Costs 1 line.
+
+Open issues: [#40](https://github.com/mdhender/cairnage/issues/40), [#72](https://github.com/mdhender/cairnage/issues/72), [#156](https://github.com/mdhender/cairnage/issues/156), [#157](https://github.com/mdhender/cairnage/issues/157), [#158](https://github.com/mdhender/cairnage/issues/158), [#159](https://github.com/mdhender/cairnage/issues/159).
+
+### ENTH / BEST: enter\_habitation / betrete\_Stadt
+
+**Ported, always fails.**
+Every attempt fails after the location and status checks.
+
+```text
+enter_habitation(<char./group>,<target habitation>[,<hide undesirable items?>,<pay tolls?>,<bribe amount to avoid toll payment>,<hide items to avoid toll payment?>,<bribe amount if entry denied>,<sneak if entry denied?>,<fight if entry denied?>,<fight if arrested?>,<urgent?>])
+betrete_Stadt(<Char./Gruppe>,<Zielstadt>[,<verstecke unerwünschte Gegenstände?>,<zahle Zoll?>,<Bestechungssumme für Zollbeamte>,<verstecke Waren vor Zoll?>,<Bestechungssumme für Eintritt>,<notfalls hineinschleichen?>,<notfalls hineinkämpfen?>,<kämpfe bei Festnahme?>,<dringlich?>])
+```
+
+Optional leading date offset, retries. Costs 1 line.
+
+Open issues: [#95](https://github.com/mdhender/cairnage/issues/95), [#96](https://github.com/mdhender/cairnage/issues/96).
+
+### EQUP / AUSR: equip / ausrüste
+
+**Ported, partly fails.**
+A character's first equipment set is never created; magic item effects are inactive.
+
+```text
+equip(<character>,<combat equipment?>[,<clinch weapon>,<melee weapon>,<secondary melee weapon>,<ranged weapon>,<mount>,<armor item1>,<armor item2>,...])
+ausrüste(<Charakter>,<Kampfausrüstung?>[,<Handgemengewaffe>,<Nahkampfwaffe>,<Nebenwaffe>,<Entfernungswaffe>,<Reittier>,<Rüstungsgegenstand1>,<Rüstungsgegenstand2>,...])
+```
+
+Optional leading date offset, retries. Costs 1 line.
+
+Open issues: [#140](https://github.com/mdhender/cairnage/issues/140), [#141](https://github.com/mdhender/cairnage/issues/141), [#145](https://github.com/mdhender/cairnage/issues/145).
+
+### ESC / ENTK: escape / entkomme
+
+**Not ported.**
+
+```text
+escape(<character>[,<preparation days>,<urgent?>,<bribe amount>])
+entkomme(<Charakter>[,<Vorbereitungstage>,<dringlich?>,<Bestechungssumme>])
+```
+
+Optional leading date offset, retries. Costs 1 line.
+
+### EXAB / UTGB: examine\_building / untersuche\_Gebäude
+
+**Ported, always fails.**
+Fails the location check even for a visible building.
+
+```text
+examine_building(<char./group>[,<target building>])
+untersuche_Gebäude(<Char./Gruppe>[,<Zielgebäude>])
+```
+
+Optional leading date offset, retries, repeats. Costs 1 line.
+
+Open issues: [#95](https://github.com/mdhender/cairnage/issues/95), [#148](https://github.com/mdhender/cairnage/issues/148).
+
+### EXAH / UTST: examine\_habitation / untersuche\_Stadt
+
+**Ported, always fails.**
+The same location check blocks the description and sightings.
+
+```text
+examine_habitation(<char./group>[,<target habitation>])
+untersuche_Stadt(<Char./Gruppe>[,<Zielstadt>])
+```
+
+Optional leading date offset, retries, repeats. Costs 1 line.
+
+Open issues: [#95](https://github.com/mdhender/cairnage/issues/95).
+
+### EXAI / UTGE: examine\_item / untersuche\_Gegenstand
+
+**Ported.**
+Appraisals can mislead and the last step can overrun the time available.
+
+```text
+examine_item(<character>,<target item>[,<detailed?>])
+untersuche_Gegenstand(<Charakter>,<Zielgegenstand>[,<detailliert?>])
+```
+
+Optional leading date offset, retries, repeats. Costs 1 line.
+
+Open issues: [#149](https://github.com/mdhender/cairnage/issues/149), [#150](https://github.com/mdhender/cairnage/issues/150).
+
+### EXDU / ERVE: explore\_dungeon / erforsche\_Verlies
+
+**Not ported.**
+
+```text
+explore_dungeon(<char./group>,<target dungeon>[,<days>,<exit if time expires?>,<max danger level>,<parley possible?>,<steal treasures?>,<assassinate?>,<primary goal>,<primary object>,<secondary goal>,<secondary object>,<concise report?>])
+erforsche_Verlies(<Char./Gruppe>,<Zielverlies>[,<Tage>,<Verlies verlassen nach Zeitlimit?>,<höchste Gefahrenstufe>,<Unterhaltungen möglich?>,<Schätze stehlen?>,<Meucheln?>,<Primärziel>,<Primäres Objekt>,<Sekundäres Ziel>,<Sekundäres Objekt>,<kurzer Bericht?>])
+```
+
+Optional leading date offset, retries. Costs 1 line.
+
+### EXIB / VEGE: exit\_building / verlasse\_Gebäude
+
+**Ported, partly fails.**
+Estate exits can fail after charging time.
+
+```text
+exit_building(<char./group>[,<target building>,<urgent?>])
+verlasse_Gebäude(<Char./Gruppe>[,<Zielgebäude>,<dringlich?>])
+```
+
+Optional leading date offset, retries. Costs 1 line.
+
+Open issues: [#155](https://github.com/mdhender/cairnage/issues/155), [#158](https://github.com/mdhender/cairnage/issues/158).
+
+### EXID / VEVE: exit\_dungeon / verlasse\_Verlies
+
+**Not ported.**
+
+```text
+exit_dungeon(<char./group>)
+verlasse_Verlies(<Char./Gruppe>)
+```
+
+Optional leading date offset, retries. Costs 1 line.
+
+### EXIH / VEST: exit\_habitation / verlasse\_Stadt
+
+**Ported, always fails.**
+Every attempt fails; no one can leave a settlement.
+
+```text
+exit_habitation(<char./group>[,<urgent?>,<bribe amount to avoid tolls>,<sneak if leaving is denied?>,<fight is leaving is denied?>,<exit through port?>])
+verlasse_Stadt(<Char./Gruppe>[,<dringlich?>,<Bestechungssumme zur Zollvermeidung>,<schleiche falls Ausgang verwehrt?>,<kämpfe falls Ausgang verwehrt?>,<durch Hafen verlassen?>])
+```
+
+Optional leading date offset, retries. Costs 1 line.
+
+Open issues: [#95](https://github.com/mdhender/cairnage/issues/95), [#96](https://github.com/mdhender/cairnage/issues/96).
+
+### FIND: find / finde
+
+**Ported.**
+Searches may need repeating because found locations are not always saved. Soldier executors compile but cannot act.
+
+```text
+find(<char./group>,<target>[,<preparation days>,<search in habitations?>,<search in dungeons?>,<search in buildings?>])
+finde(<Char./Gruppe>,<Ziel>[,<Vorbereitungstage>,<suche in Städten?>,<suche in Verliesen?>,<suche in Gebäuden?>])
+```
+
+Optional leading date offset, retries. Costs 1 line.
+
+Open issues: [#105](https://github.com/mdhender/cairnage/issues/105), [#152](https://github.com/mdhender/cairnage/issues/152).
+
+### FOR / NAHR: forage / sammle\_Nahrung
+
+**Ported.**
+Outdoors only. Soldiers in the group and direct subgroups take part; followers may refuse.
+
+```text
+forage(<char./group>[,<days doing this>,<urgent?>,<forage fields?>,<only legal game?>])
+sammle_Nahrung(<Char./Gruppe>[,<Ausführungstage>,<dringlich?>,<ernte Felder ab?>,<nur legales Wild?>])
+```
+
+Optional leading date offset, retries, repeats. Costs 1 line.
+
+Open issues: [#124](https://github.com/mdhender/cairnage/issues/124), [#126](https://github.com/mdhender/cairnage/issues/126), [#142](https://github.com/mdhender/cairnage/issues/142).
+
+### FREE / FREI: free / lasse\_frei
+
+**Not ported.**
+
+```text
+free(<character>,<target character or group>[,<urgent?>])
+lasse_frei(<Charakter>,<Zielcharakter oder -gruppe>[,<dringlich?>])
+```
+
+Optional leading date offset, retries. Costs 1 line.
+
+### HIRE / HEUE: hire / heuer\_an
+
+**Ported.**
+Offers an existing character monthly pay. Generating a recruit by class is not supported.
+
+```text
+hire(<character>[,<target character>,<preparation days>,<urgent?>,<money amount>,<character class>,<character class level>])
+heuer_an(<Charakter>[,<betroffener Charakter>,<Vorbereitungstage>,<dringlich?>,<Geldbetrag>,<Charakterklasse>,<Charakterklassenstufe>])
+```
+
+Optional leading date offset, retries. Costs 1 line.
+
+Open issues: [#58](https://github.com/mdhender/cairnage/issues/58), [#64](https://github.com/mdhender/cairnage/issues/64), [#127](https://github.com/mdhender/cairnage/issues/127), [#163](https://github.com/mdhender/cairnage/issues/163), [#167](https://github.com/mdhender/cairnage/issues/167).
+
+### KIDN / ENTF: kidnap / entführe
+
+**Not ported.**
+
+```text
+kidnap(<char./group>,<target character>[,<preparation days>,<urgent?>,<enter target building?>,<bribe amount>])
+entführe(<Char./Gruppe>,<betroffener Charakter>[,<Vorbereitungstage>,<dringlich?>,<betrete Zielgebäude?>,<Bestechungssumme>])
+```
+
+Optional leading date offset, retries. Costs 1 line.
+
+### MARK: market\_prices / Marktpreise
+
+**Ported.**
+Accuracy grows with trading skill; low accuracy can show 0.
+
+```text
+market_prices(<char./group>)
+Marktpreise(<Char./Gruppe>)
+```
+
+Optional leading date offset, retries, repeats. Costs 1 line.
+
+Open issues: [#104](https://github.com/mdhender/cairnage/issues/104), [#128](https://github.com/mdhender/cairnage/issues/128).
+
+### MOV / BEW: move / bewege
+
+**Ported.**
+Compass steps 1 (north) to 8 (northwest), continued over later days. Fords, tolls and special passages are not enforced.
+
+```text
+move(<char./group>,<step directions>[,<minimum speed>,<travel mode>,<enforce travel mode?>,<night travel?>,<prefer downstream?>,<prefer left stream?>,<use roads?>,<pay tolls?>])
+bewege(<Char./Gruppe>,<Bewegungsrichtungen>[,<Minimalgeschwindigkeit>,<Fortbewegungsart>,<erzwinge Bewegungsart?>,<Nachtreise?>,<bevorzuge stromabwärts?>,<bevorzuge linken Flußarm?>,<benutze Straßen?>,<zahle Zoll?>])
+```
+
+Optional leading date offset, retries. Costs 1 line.
+
+Open issues: [#83](https://github.com/mdhender/cairnage/issues/83), [#113](https://github.com/mdhender/cairnage/issues/113), [#114](https://github.com/mdhender/cairnage/issues/114), [#115](https://github.com/mdhender/cairnage/issues/115), [#116](https://github.com/mdhender/cairnage/issues/116), [#117](https://github.com/mdhender/cairnage/issues/117), [#118](https://github.com/mdhender/cairnage/issues/118), [#119](https://github.com/mdhender/cairnage/issues/119), [#129](https://github.com/mdhender/cairnage/issues/129), [#130](https://github.com/mdhender/cairnage/issues/130), [#131](https://github.com/mdhender/cairnage/issues/131), [#132](https://github.com/mdhender/cairnage/issues/132), [#133](https://github.com/mdhender/cairnage/issues/133), [#134](https://github.com/mdhender/cairnage/issues/134), [#135](https://github.com/mdhender/cairnage/issues/135), [#136](https://github.com/mdhender/cairnage/issues/136), [#137](https://github.com/mdhender/cairnage/issues/137).
+
+### MOVT / BEWZ: move\_to / bewege\_zu
+
+**Ported.**
+Straight-line travel to coordinates or to your own character, group or soldier unit. Settlements, buildings, dungeons and estates are not valid targets.
+
+```text
+move_to(<char./group>,<target>[,<minimum speed>,<travel mode>,<enforce travel mode?>,<night travel?>,<prefer downstream?>,<prefer left stream?>,<use roads?>,<pay tolls?>])
+bewege_zu(<Char./Gruppe>,<Ziel>[,<Minimalgeschwindigkeit>,<Fortbewegungsart>,<erzwinge Bewegungsart?>,<Nachtreise?>,<bevorzuge stromabwärts?>,<bevorzuge linken Flußarm?>,<benutze Straßen?>,<zahle Zoll?>])
+```
+
+Optional leading date offset, retries. Costs 1 line.
+
+Open issues: [#83](https://github.com/mdhender/cairnage/issues/83), [#114](https://github.com/mdhender/cairnage/issues/114), [#115](https://github.com/mdhender/cairnage/issues/115), [#116](https://github.com/mdhender/cairnage/issues/116), [#117](https://github.com/mdhender/cairnage/issues/117), [#118](https://github.com/mdhender/cairnage/issues/118), [#129](https://github.com/mdhender/cairnage/issues/129), [#130](https://github.com/mdhender/cairnage/issues/130), [#131](https://github.com/mdhender/cairnage/issues/131), [#133](https://github.com/mdhender/cairnage/issues/133), [#134](https://github.com/mdhender/cairnage/issues/134), [#135](https://github.com/mdhender/cairnage/issues/135), [#136](https://github.com/mdhender/cairnage/issues/136), [#137](https://github.com/mdhender/cairnage/issues/137).
+
+### ODDJ / ARBT: odd\_jobs / Gelegenheitsarbeiten
+
+**Ported, partly fails.**
+Only the days argument is accepted; the illegal-job and urgent flags are rejected.
+
+```text
+odd_jobs(<character>[,<days>,<accept illegal job?>,<urgent?>])
+Gelegenheitsarbeiten(<Charakter>[,<Tage>,<auch illegale Jobs?>,<dringlich?>])
+```
+
+Optional leading date offset, retries, repeats. Costs 1 line.
+
+Open issues: [#84](https://github.com/mdhender/cairnage/issues/84).
+
+### PLND: plunder / plündern
+
+**Not ported.**
+
+```text
+plunder(<char./group/soldier unit>,<target char./group/building/estate/habitation>,<days doing this>[,<urgent?>,<make prisoners?>])
+plündern(<Char./Gruppe/Soldateneinheit>,<target char./group/building/estate/habitation>,<days doing this>[,<urgent?>,<make prisoners?>])
+```
+
+Optional leading date offset, retries, repeats. Costs 1 line.
+
+### QUQU / AUFT: query\_quest / erfrage\_Auftrag
+
+**Not ported.**
+
+```text
+query_quest(<char./group>,<target character or building>[,<quest>])
+erfrage_Auftrag(<Char./Gruppe>,<Zielcharakter oder -gebäude>[,<Auftrag>])
+```
+
+Optional leading date offset, retries. Costs 1 line.
+
+### REST / RUHE: rest / ruhe
+
+**Ported.**
+Recovers freshness for characters, groups and soldier units. Does not deduct the requested time.
+
+```text
+rest(<char./group/soldier unit>[,<days>])
+ruhe(<Char./Gruppe/Soldateneinheit>[,<Tage>])
+```
+
+Optional leading date offset, retries, repeats. Costs 1 line.
+
+Open issues: [#30](https://github.com/mdhender/cairnage/issues/30), [#38](https://github.com/mdhender/cairnage/issues/38), [#39](https://github.com/mdhender/cairnage/issues/39), [#40](https://github.com/mdhender/cairnage/issues/40), [#42](https://github.com/mdhender/cairnage/issues/42).
+
+### RSC / RETT: rescue / rette
+
+**Not ported.**
+
+```text
+rescue(<char./group>,<target character>[,<preparation days>,<urgent?>,<enter target?>,<bribe amount>])
+rette(<Char./Gruppe>,<betroffener Charakter>[,<Vorbereitungstage>,<dringlich?>,<betrete Zielgebäude?>,<Bestechungssumme>])
+```
+
+Optional leading date offset, retries. Costs 1 line.
+
+### RVKN / ERWI: reveal\_knowledge / erzähle\_Wissen
+
+**Not ported.**
+
+```text
+reveal_knowledge(<character>,<target character or building>[,<preparation days>,<urgent?>,<keyword>])
+erzähle_Wissen(<Charakter>,<Zielcharakter oder -gebäude>[,<Vorbereitungstage>,<dringlich?>,<Stichwort>])
+```
+
+Optional leading date offset, retries, repeats. Costs 1 line.
+
+### SEDC / VRFÜ: seduce / verführe
+
+**Not ported.**
+
+```text
+seduce(<character>,<target character>[,<preparation days>,<urgent?>,<money amount>,<only for enjoyment?>])
+verführe(<Charakter>,<betroffener Charakter>[,<Vorbereitungstage>,<dringlich?>,<Geldbetrag>,<nur zum Spaß?>])
+```
+
+Optional leading date offset, retries, repeats. Costs 1 line.
+
+### SELL / VERK: sell / verkaufe
+
+**Ported.**
+A completed sale reports half success; if merchants run out of cash the seller gets nothing.
+
+```text
+sell(<char./group>,<amount1>,<item1>[,<minimum price1>,<amount2>,<item2>,<minimum price2>,...])
+verkaufe(<Char./Gruppe>,<Menge1>,<Gegenstand1>[,<Mindestpreis1>,<Menge2>,<Gegenstand2>,<Mindestpreis2>,...])
+```
+
+Optional leading date offset, retries, repeats. Costs 1 line.
+
+Open issues: [#88](https://github.com/mdhender/cairnage/issues/88), [#89](https://github.com/mdhender/cairnage/issues/89), [#90](https://github.com/mdhender/cairnage/issues/90), [#91](https://github.com/mdhender/cairnage/issues/91), [#92](https://github.com/mdhender/cairnage/issues/92), [#111](https://github.com/mdhender/cairnage/issues/111), [#112](https://github.com/mdhender/cairnage/issues/112), [#128](https://github.com/mdhender/cairnage/issues/128).
+
+### SEND: send\_message / sende\_Nachricht
+
+**Not ported.**
+
+```text
+send_message(<character>,<target>,<message>[,<seal of character>,[<send without seal?>])
+sende_Nachricht(<Charakter>,<Ziel>,<persönliche Nachricht>[,<Siegel von Charakter>,<Senden ohne Siegel?>])
+```
+
+Optional leading date offset, retries. Costs 1 line.
+
+### SPAC / SPAK: special\_action / spezielle\_Aktion
+
+**Not ported.**
+A manual order the GM handles by hand in the original.
+
+```text
+special_action(<game world object>,<description>)
+spezielle_Aktion(<Spielweltobjekt>,<Beschreibung>)
+```
+
+Optional leading date offset, retries, repeats. Costs 1 line.
+
+### SPSO / TESO: split\_soldier\_unit / teile\_Soldateneinheit
+
+**Not ported, no VBA routine.**
+
+```text
+split_soldier_unit(<soldier unit>,<amount to split off>[,<group to transfer to>,<urgent?>])
+teile_Soldateneinheit(<Soldateneinheit>,<Anzahl abzutrennen>[,<Platzierungsgruppe>,<dringlich?>])
+```
+
+Optional leading date offset, retries, repeats. Costs 1 line.
+
+### SPY / SPIO: spy / spioniere
+
+**Not ported.**
+
+```text
+spy(<character>,<target>[,<preparation days>,<urgent?>,<enter target?>,<bribe amount>,<spying goal1>,<spying goal2>,...])
+spioniere(<Charakter>,<betrete Zielgebäude>[,<Vorbereitungstage>,<dringlich?>,<betrete Zielgebäude?>,<Bestechungssumme>,<Spionageziel1>,<Spionageziel2>,...])
+```
+
+Optional leading date offset, retries, repeats. Costs 1 line.
+
+### STEL: steal / stehle
+
+**Not ported.**
+
+```text
+steal(<character>,<target>[,<preparation days>,<urgent?>,<bribe amount>,<amount>,<item>])
+stehle(<Charakter>,<Ziel>[,<Vorbereitungstage>,<dringlich?>,<Bestechungsgeld>,<Menge>,<Gegenstand>])
+```
+
+Optional leading date offset, retries, repeats. Costs 1 line.
+
+### STRP / PLGF: strip\_prisoner / plündere\_Gefangene
+
+**Not ported.**
+
+```text
+strip_prisoner(<char./group>,<target character or group>)
+plündere_Gefangene(<Char./Gruppe>,<Zielcharakter oder -gruppe>)
+```
+
+Optional leading date offset, retries. Costs 1 line.
+
+### TEAC / LEHR: teach / lehre
+
+**Ported, partly fails.**
+The teacher spends the day, but named instruction fails before payment.
+
+```text
+teach(<character>,<skill or language>[,<days>,<salary>,<pupil number restriction>,<pupil1>,<pupil2>,...])
+lehre(<Charakter>,<Fertigkeit oder Sprache>[,<Vorbereitungstage>,<Lohn>,<Beschränkung der Schüleranzahl>,<Schüler1>,<Schüler2>,...])
+```
+
+Optional leading date offset, retries, repeats. Costs 1 line.
+
+Open issues: [#169](https://github.com/mdhender/cairnage/issues/169), [#170](https://github.com/mdhender/cairnage/issues/170), [#171](https://github.com/mdhender/cairnage/issues/171).
+
+### THRT / DROH: threaten / bedrohe
+
+**Not ported.**
+
+```text
+threaten(<character>,<target character>[,<preparation days>,<urgent?>,<money amount>])
+bedrohe(<Charakter>,<betroffener Charakter>[,<Vorbereitungstage>,<dringlich?>,<Geldbetrag>])
+```
+
+Optional leading date offset, retries, repeats. Costs 1 line.
+
+### TRN: train / trainiere
+
+**Ported, partly fails.**
+Self-study works; lessons from a named teacher or guild never start.
+
+```text
+train(<char./group/soldier unit>,<skill or language>[,<teacher>,<training days>,<as pure training time?>,<maximum salary>])
+trainiere(<Char./Gruppe/Soldateneinheit>,<Fertigkeit oder Sprache>[,<Lehrer>,<Trainingstage>,<als reine Trainingstage?>,<maximaler Lohn>])
+```
+
+Optional leading date offset, retries, repeats. Costs 1 line.
+
+Open issues: [#169](https://github.com/mdhender/cairnage/issues/169), [#170](https://github.com/mdhender/cairnage/issues/170), [#171](https://github.com/mdhender/cairnage/issues/171).
+
+### TRWO / BEWU: treat\_wounds / behandle\_Wunden
+
+**Ported, always fails.**
+The location check fails before first aid, even in the same place.
+
+```text
+treat_wounds(<character>,<target character or group>[,<days doing this>])
+behandle_Wunden(<Charakter>,<Zielcharakter oder -gruppe>[,<Ausführungstage>])
+```
+
+Optional leading date offset, retries, repeats. Costs 1 line.
+
+Open issues: [#168](https://github.com/mdhender/cairnage/issues/168).
+
+### VBUI / BGEB: visit\_building / besuche\_Gebäude
+
+**Ported, always fails.**
+Direct visits fail the location check before any service or fee. Use ENTB instead.
+
+```text
+visit_building(<char./group>,<target building>[,<days doing this>,<urgent?>,<demand magic service?>,<money amount>])
+besuche_Gebäude(<Char./Gruppe>,<Zielgebäude>[,<Ausführungstage>,<dringlich?>,<verlange magischen Dienst?>,<Geldbetrag>])
+```
+
+Optional leading date offset, retries, repeats. Costs 1 line.
+
+Open issues: [#95](https://github.com/mdhender/cairnage/issues/95), [#159](https://github.com/mdhender/cairnage/issues/159).
+
+### VTAV / BTAV: visit\_taverns / besuche\_Tavernen
+
+**Ported, partly fails.**
+Works with the tavern left blank; a named tavern fails and the spending limit is ignored.
+
+```text
+visit_taverns(<char./group>[,<target tavern>,<days doing this>,<urgent?>,<money amount>,<rumor significance>])
+besuche_Tavernen(<Char./Gruppe>[,<bestimmte Taverne>,<Ausführungstage>,<dringlich?>,<Geldbetrag>,<Gerüchtebedeutung>])
+```
+
+Optional leading date offset, retries, repeats. Costs 1 line.
+
+Open issues: [#153](https://github.com/mdhender/cairnage/issues/153), [#160](https://github.com/mdhender/cairnage/issues/160), [#161](https://github.com/mdhender/cairnage/issues/161).
+
+### Organizational actions
+
+### ADTY / APFL: assign\_duty / auferlege\_Pflicht
+
+**Not ported.**
+
+```text
+assign_duty(<char./group>,<target>,<duty type>[,<follow target?>])
+auferlege_Pflicht(<Char./Gruppe>,<Ziel>,<Pflichttyp>[,<folge Ziel?>])
+```
+
+Optional leading date offset, retries. Costs 1 line.
+
+### APLD / BEAN: appoint\_leader / bestimme\_Anführer
+
+**Ported.**
+The group can vote to keep even a departed leader.
+
+```text
+appoint_leader(<group>,<new leading character>[,<urgent?>])
+bestimme_Anführer(<Gruppe>,<neuer Anführer>[,<dringlich?>])
+```
+
+Optional leading date offset, retries. Costs 1 line.
+
+Open issues: [#162](https://github.com/mdhender/cairnage/issues/162).
+
+### CALL / MOBI: call\_to\_arms / Mobilmachung
+
+**Not ported, no VBA routine.**
+
+```text
+call_to_arms(<target estate/habitation/region>[,<troops amount>,<urgent?>])
+Mobilmachung(<Ziellandgut/-stadt/-region>[,<Truppenzahl>,<dringlich?>])
+```
+
+Optional leading date offset, retries. Costs 1 line.
+
+### CGRP / EGRP: create\_group / erschaffe\_Gruppe
+
+**Ported, partly fails.**
+Founds a group at the character's location. Explicit locations and names over 70 characters are not supported.
+
+```text
+create_group(<character>[,<group name>,<location>])
+erschaffe_Gruppe(<Charakter>[,<Gruppenname>,<Aufenthaltsort>])
+```
+
+Optional leading date offset, retries. Costs 1 line.
+
+Open issues: [#98](https://github.com/mdhender/cairnage/issues/98), [#99](https://github.com/mdhender/cairnage/issues/99), [#103](https://github.com/mdhender/cairnage/issues/103).
+
+### COSO / VESO: combine\_soldier\_units / vereinige\_Soldateneinheiten
+
+**Not ported, no VBA routine.**
+
+```text
+combine_soldier_units(<soldier unit>,<own soldier unit>)
+vereinige_Soldateneinheiten(<Soldateneinheit>,<eigene Soldateneinheit>)
+```
+
+Optional leading date offset, retries. Costs 1 line.
+
+### DGRP / LGRP: dissolve\_group / löse\_Gruppe\_auf
+
+**Ported.**
+Empty subgroups and their stores disappear too.
+
+```text
+dissolve_group(<group>)
+löse_Gruppe_auf(<Gruppe>)
+```
+
+Optional leading date offset, retries. Costs 1 line.
+
+Open issues: [#166](https://github.com/mdhender/cairnage/issues/166).
+
+### JOGR / TGRU: join\_group / trete\_Gruppe\_bei
+
+**Ported, partly fails.** Joins a group at the same place. Hidden groups, fleets and spirit space are not supported.
+
+```text
+join_group(<character>,<target group>[,<urgent?>,<as leader?>])
+trete_Gruppe_bei(<Charakter>,<Zielgruppe>[,<dringlich?>,<als Anführer?>])
+```
+
+Optional leading date offset, retries. Costs 1 line.
+
+Open issues: [#100](https://github.com/mdhender/cairnage/issues/100), [#103](https://github.com/mdhender/cairnage/issues/103).
+
+### LEGR / VGRU: leave\_group / verlasse\_Gruppe
+
+**Ported.** The original's loyalty check never runs.
+
+```text
+leave_group(<character>[,<group being left>,<urgent?>])
+verlasse_Gruppe(<Charakter>[,<Gruppe zu verlassen>,<dringlich?>])
+```
+
+Optional leading date offset, retries. Costs 1 line.
+
+Open issues: [#97](https://github.com/mdhender/cairnage/issues/97), [#103](https://github.com/mdhender/cairnage/issues/103).
+
+### RDTY / EPFL: relieve\_duty / entlasse\_von\_Pflicht
+
+**Not ported.**
+
+```text
+relieve_duty(<char./group>[,<duty type>])
+entlasse_von_Pflicht(<Char./Gruppe>[,<Pflichttyp>])
+```
+
+Optional leading date offset, retries. Costs 1 line.
+
+### REAO / WIAB: revoke\_all\_orders / widerrufe\_alle\_Befehle
+
+**Not ported.**
+
+```text
+revoke_all_orders([<until order date>,<from order date>])
+widerrufe_alle_Befehle([<bis Befehlsdatum>,<von Befehlsdatum>])
+```
+
+Optional leading date offset, retries. Costs 1 line.
+
+### REOR / WIBE: revoke\_orders / widerrufe\_Befehl
+
+**Not ported.**
+
+```text
+revoke_orders(<char./group>[,<until order date>,<from order date>,<include group members?>,<include subgroups?>])
+widerrufe_Befehl(<Char./Gruppe>[,<bis Befehlsdatum>,<von Befehlsdatum>,<auch für Gruppenmitglieder?>,<auch für Untergruppen?>])
+```
+
+Optional leading date offset, retries. Costs 1 line.
+
+### SEFG / EGRU: separate\_from\_group / entferne\_von\_Gruppe
+
+**Not ported.**
+
+```text
+separate_from_group(<group>[,<parent group>,<urgent?>])
+entferne_von_Gruppe(<Gruppe>[,<Obergruppe>,<dringlich?>])
+```
+
+Optional leading date offset, retries. Costs 1 line.
+
+### SETA: set\_account\_parameter / setze\_Kontoparameter
+
+**Not ported.**
+
+```text
+set_account_parameter(<executor>,<parameter type1>,<parameter value1>,...)
+setze_Kontoparameter(<Ausführender>,<Parametertyp1>,<Parameterwert1>,...)
+```
+
+Costs 1 line.
+
+### SETC: set\_character\_parameter / setze\_Charakterparameter
+
+**Not ported.**
+
+```text
+set_character_parameter(<character>,<parameter type1>,<parameter value1>,...)
+setze_Charakterparameter(<Charakter>,<Parametertyp1>,<Parameterwert1>,...)
+```
+
+Optional leading date offset. Costs 1 line.
+
+### SETG: set\_group\_parameter / setze\_Gruppenparameter
+
+**Not ported.**
+
+```text
+set_group_parameter(<group>,<parameter type1>,<parameter value1>,...)
+setze_Gruppenparameter(<Gruppe>,<Parametertyp1>,<Parameterwert1>,...)
+```
+
+Optional leading date offset. Costs 1 line.
+
+### SETP: set\_position\_parameter / setze\_Positionsparameter
+
+**Not ported.**
+
+```text
+set_position_parameter(<parameter type1>,<parameter value1>,...)
+setze_Positionsparameter(<Parametertyp1>,<Parameterwert1>,...)
+```
+
+Costs 1 line.
+
+### SWPG / WEOB: switch\_parent\_group / wechsle\_Obergruppe
+
+**Ported.**
+Checks neither distance nor consent and can create a parent cycle.
+
+```text
+switch_parent_group(<group>,<new parent group>[,<urgent?>])
+wechsle_Obergruppe(<Gruppe>,<Obergruppe>[,<dringlich?>])
+```
+
+Optional leading date offset, retries. Costs 1 line.
+
+Open issues: [#102](https://github.com/mdhender/cairnage/issues/102), [#164](https://github.com/mdhender/cairnage/issues/164).
+
+### TACT / TAKT: set\_tactic / bestimme\_Taktik
+
+**Not ported.**
+
+```text
+set_tactic(<character>,<tactic>[,<group>,<pretended tactic>,<desperation tactic>,<hide true tactic?>,<late desperation tactic>])
+bestimme_Taktik(<Charakter>,<Taktik>[,<Gruppe>,<vorgetäuschte Taktik>,<Verzweiflungstaktik>,<verstecke wahre Taktik?>,<späte Verzeiflungstaktik>])
+```
+
+Optional leading date offset, retries. Costs 1 line.
+
+### TRIT / ÜBGE: transfer\_item / übergebe\_Gegenstand
+
+**Ported.**
+Transfers between your characters and groups at the same place; time per item type is checked but not deducted.
+
+```text
+transfer_item(<game world object>,<recipient>,[<urgent?>],<amount1>, <item1>[,<amount2>,<item2>,...])
+übergebe_Gegenstand(<Spielweltobjekt>,<Empfänger>,[<dringlich?>],<Menge1>,<Gegenstand1>[,<Menge2>,<Gegenstand2>,...])
+```
+
+Optional leading date offset, retries, repeats. Costs 1 line.
+
+Open issues: [#120](https://github.com/mdhender/cairnage/issues/120), [#121](https://github.com/mdhender/cairnage/issues/121), [#122](https://github.com/mdhender/cairnage/issues/122), [#126](https://github.com/mdhender/cairnage/issues/126), [#147](https://github.com/mdhender/cairnage/issues/147).
+
+### TRSO / ÜBSO: transfer\_soldier\_unit / übergebe\_Soldateneinheit
+
+**Not ported, no VBA routine.**
+
+```text
+transfer_soldier_unit(<soldier unit>,<target group>[,<urgent?>,<switch owner?>])
+übergebe_Soldateneinheit(<Soldateneinheit>,<Zielgruppe>[,<dringlich?>,<Besitzer wechseln?>])
+```
+
+Optional leading date offset, retries. Costs 1 line.

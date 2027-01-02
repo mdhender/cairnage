@@ -61,6 +61,39 @@
   Never commit `.env`, SQLite files or build output.
 - Run `npm run check` and `npm run build` after frontend changes, and `go test ./...` after Go changes.
 
+## Dev Sign-In
+
+With `APP_ENV=local`, `GET /__dev/log-me-in/<email>?returnTo=<path>` logs in as that email, creating the user and player account if needed, for example `/__dev/log-me-in/dev@example.com?returnTo=/reports`.
+Open it in the browser session you test with; `curl` does not sign the browser in.
+Elsewhere, the route does not exist.
+
+To screenshot a page of the running app, use `node tools/screenshot/screenshot.mjs` instead of an ad-hoc browser script.
+It signs in through this route with `--as <email>`, waits for the page and its fonts, can capture one element (`--selector`, `--contains`, `--index`), and prints JSON; its header lists the options.
+For example, `node tools/screenshot/screenshot.mjs --as wraith@example.com --path '/games/10/positions/5/report?lang=de' --selector 'article:has(h3)' --index 1 --out .amp/in/artifacts/gwynna-de.png` captures the second character card of a report.
+
+## Conventions
+
+- Check the installed framework docs first. Never guess Laravel for Go APIs from Laravel PHP or other Go frameworks—use the `writing-laravel-go-apps` skill to locate and read the exact Markdown docs for the installed `go.laravel.com` version.
+- Check sibling files before adding new code and match the application's existing patterns. Be disciplined about creating new folders—organize cleanly by domain, keep a model's authorization policy alongside the model (or in `policies/` if the project uses one), and group small sets of events or listeners together rather than splitting every type into its own file.
+- Keep handlers lean and resource-oriented, using standard CRUD actions (`Index`, `Show`, `Create`, `Store`, `Edit`, `Update`, `Destroy`). When an operation doesn't fit those verbs, create a focused sub-resource handler package rather than adding custom verb functions to an existing resource.
+- Write expressive, direct, idiomatic Go. Favor clear domain names, short cohesive functions, and shallow structure over layers of indirection (no speculative repositories or abstract wrappers). Use comments sparingly—only for a non-obvious *why*, never to narrate what the code does.
+- Keep tests straightforward and focused on app behavior. Write HTTP feature tests (`client.Get`, `client.Post`, etc.) with subsystem fakes (`queuetest.New`, `mailtest.New`, etc.), and test jobs, listeners, and scheduled logic directly in their own test files. Verify changes with real tests rather than throwaway scripts, and do not test framework behavior itself.
+- Commit directly to `main`; do not create branches. Coding agents are authorized to commit after a change once all tests pass (`go test ./...`).
+- Name the issue a commit works on in its message, in the trailer block above the Amp trailers: `Fixes #N` when the commit resolves the issue, `Refs #N` when it only advances it. When work spans several commits, only the last one says `Fixes`.
+
+## Skills
+
+Load the relevant skill under `.agents/skills/` when working on these areas:
+
+- `writing-laravel-go-apps` — Locating version-matched framework docs, application structure, resource handlers, action functions, and Go style.
+- `database-and-models` — Models, queries, relationships, forward-only migrations, schema builder, and factories.
+- `validation-and-input` — Typed request bodies (`r.Validate`), query structs (`r.Query`), `validation.For` rules, and custom rules.
+- `auth-and-authorization` — Session/request authentication, `models.CurrentUser`, `auth.Ability` policies, and permission checks.
+- `queues-and-workflows` — Queued jobs, durable workflows, events, listeners, and scheduled tasks.
+- `testing-laravel-go-apps` — Writing feature tests, database/factory/seeder setup, faking subsystems, and testing jobs and scheduled code directly.
+- `inertia-frontend` — Building Inertia v3 + React + TypeScript pages, forms, shared props, and Vite Plus assets.
+- `upgrading-laravel-go` — Upgrading `go.laravel.com` to the latest release and applying applicable changes from the bundled `docs/upgrade.md`.
+
 ## Delivery
 
 - Test locally only.

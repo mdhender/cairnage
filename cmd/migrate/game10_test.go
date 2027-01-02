@@ -6,16 +6,16 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mdhender/cairnage"
+	"github.com/mdhender/cairnage/internal/engine"
 )
 
 func TestGame10Recovery(t *testing.T) {
-	db, err := cairnage.OpenDatabase(t.Context(), filepath.Join(t.TempDir(), "test.db"))
+	db, err := engine.OpenDatabase(t.Context(), filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if err := cairnage.CreateSchema(t.Context(), db); err != nil {
+	if err := engine.CreateSchema(t.Context(), db); err != nil {
 		t.Fatal(err)
 	}
 	tx, err := db.Begin()

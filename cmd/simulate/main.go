@@ -11,7 +11,7 @@ import (
 	"os"
 	"os/signal"
 
-	"github.com/mdhender/cairnage"
+	"github.com/mdhender/cairnage/internal/engine"
 )
 
 func main() {
@@ -27,7 +27,7 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	if err := cairnage.RunOffline(ctx, *source, *inbox, *out, *game, *days); err != nil {
+	if err := engine.RunOffline(ctx, *source, *inbox, *out, *game, *days); err != nil {
 		fmt.Fprintln(os.Stderr, "simulate:", err)
 		os.Exit(1)
 	}

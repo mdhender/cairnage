@@ -54,7 +54,7 @@
 - Test locally only.
   Do not set up GitHub Actions, subscribe to CI or wait for remote checks.
 - Commit only to `main`.
-  You may commit and push directly to `main` once `go test ./...` passes locally and code changes include the appropriate SemVer bump in `version.go`.
+  You may commit and push directly to `main` once `go test ./...` passes locally and code changes include the appropriate SemVer bump in `internal/engine/version.go`.
   Documentation-only changes need no version bump.
 
 ## Documentation

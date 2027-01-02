@@ -17,7 +17,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/mdhender/cairnage"
+	"github.com/mdhender/cairnage/internal/engine"
 )
 
 var (
@@ -122,7 +122,7 @@ func migrate(out string) error {
 	}
 	path := filepath.Join(dir, "game.db")
 	ctx := context.Background()
-	db, err := cairnage.OpenDatabase(ctx, path)
+	db, err := engine.OpenDatabase(ctx, path)
 	if err != nil {
 		return err
 	}
@@ -130,7 +130,7 @@ func migrate(out string) error {
 	if err := os.Chmod(path, 0600); err != nil {
 		return err
 	}
-	if err := cairnage.CreateSnapshot(ctx, db, func(tx *sql.Tx) error {
+	if err := engine.CreateSnapshot(ctx, db, func(tx *sql.Tx) error {
 		return load(tx, files)
 	}); err != nil {
 		return err

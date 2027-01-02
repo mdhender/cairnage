@@ -13,7 +13,7 @@ import (
 	"os"
 	"os/signal"
 
-	"github.com/mdhender/cairnage"
+	"github.com/mdhender/cairnage/internal/engine"
 )
 
 func usage() {
@@ -38,7 +38,7 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	db, err := cairnage.OpenDatabase(ctx, *path)
+	db, err := engine.OpenDatabase(ctx, *path)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "gm:", err)
 		os.Exit(1)
@@ -49,7 +49,7 @@ func main() {
 		if flag.NArg() != 1 {
 			usage()
 		}
-		tasks, err := cairnage.OpenGamemasterTasks(ctx, db, *game)
+		tasks, err := engine.OpenGamemasterTasks(ctx, db, *game)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "gm:", err)
 			os.Exit(1)
@@ -68,7 +68,7 @@ func main() {
 		if err := f.Parse(flag.Args()[1:]); err != nil || f.NArg() != 0 || *task <= 0 {
 			usage()
 		}
-		if err := cairnage.CompleteGamemasterTask(ctx, db, *game, *task, *status, *minutes, *en, *de); err != nil {
+		if err := engine.CompleteGamemasterTask(ctx, db, *game, *task, *status, *minutes, *en, *de); err != nil {
 			fmt.Fprintln(os.Stderr, "gm:", err)
 			os.Exit(1)
 		}

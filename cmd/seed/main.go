@@ -12,7 +12,7 @@ import (
 	"os"
 	"os/signal"
 
-	"github.com/mdhender/cairnage"
+	"github.com/mdhender/cairnage/internal/engine"
 )
 
 func main() {
@@ -26,13 +26,13 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	var positions []cairnage.SeedPosition
+	var positions []engine.SeedPosition
 	data, err := os.ReadFile(*file)
 	if err == nil {
 		err = json.Unmarshal(data, &positions, json.RejectUnknownMembers(true))
 	}
 	if err == nil {
-		err = cairnage.SeedWorld(ctx, *source, *out, positions)
+		err = engine.SeedWorld(ctx, *source, *out, positions)
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "seed:", err)

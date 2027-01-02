@@ -5,12 +5,12 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/mdhender/cairnage"
+	"github.com/mdhender/cairnage/internal/engine"
 )
 
 func TestSetupDump(t *testing.T) {
 	dir := t.TempDir()
-	db, err := cairnage.OpenDatabase(t.Context(), filepath.Join(dir, "test.db"))
+	db, err := engine.OpenDatabase(t.Context(), filepath.Join(dir, "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,10 +1,10 @@
 # Game database reference
 
-`cairnage.OpenDatabase(ctx, path)` opens a SQLite file with `modernc.org/sqlite`.
+`engine.OpenDatabase(ctx, path)` opens a SQLite file with `modernc.org/sqlite`.
 Every connection enforces foreign keys and allows nested triggers without direct recursion.
 The caller closes the returned `*sql.DB`.
 
-`cairnage.CreateSchema(ctx, db)` installs [schema.sql](schema.sql) in one transaction.
+`engine.CreateSchema(ctx, db)` installs [schema.sql](internal/engine/schema.sql) in one transaction.
 A name conflict rolls back the installation.
 The schema contains no player data, lookup rows or placeholder IDs.
 An empty database cannot run a turn.
@@ -50,7 +50,7 @@ The model includes 544 SQL Server checks and 79 foreign keys: 27 enforced Jet re
   Disabled native keys stay disabled.
   `PRAGMA foreign_key_check` does not check relationships implemented only by triggers.
 
-`cairnage.CreateSnapshot` loads historical data after creating tables and before installing triggers, with foreign keys deferred until commit.
+`engine.CreateSnapshot` loads historical data after creating tables and before installing triggers, with foreign keys deferred until commit.
   Three checks use `BEFORE INSERT` and `BEFORE UPDATE OF` triggers because [37 historical rows](https://github.com/mdhender/cairnage/issues/5) violate them.
   This preserves those rows while enforcing the predicates on new rows and writes to the checked columns.
   The other 541 checks apply during import too.
@@ -67,7 +67,7 @@ Go embeds the checked-in SQL.
 Builds and tests require neither Python nor the legacy archives.
 `CGO_ENABLED=0 go test ./...` exercises fresh files, constraint failures, trigger effects, rollback and integrity checks.
 
-From the repository root, `python3 tools/schema.py ../gae/reference/schemas > schema.sql` regenerates the SQL with Python 3.10+ and SQLite 3.37+.
+From the repository root, `python3 tools/schema.py ../gae/reference/schemas > internal/engine/schema.sql` regenerates the SQL with Python 3.10+ and SQLite 3.37+.
 The generator checks field counts and update guards and prepares insert, update and delete statements for every table before emitting the schema.
 
 ## Rebuild the private snapshot
@@ -131,7 +131,7 @@ It reads the snapshot read-only, refuses to replace its output and produces the 
 CGO_ENABLED=0 go run ./cmd/clean -source cairnage.db -out games/perditia/start.db
 ```
 
-`cairnage.CleanWorld` applies the plan approved in Phase 5 Batch 1, with foreign keys and triggers enabled.
+`engine.CleanWorld` applies the plan approved in Phase 5 Batch 1, with foreign keys and triggers enabled.
 
 - It removes the 11 positions, their accounts and the 34 player-created characters they control, following #15 to any depth.
   The 10 groups those characters lead and the 8 soldier units they raised go too.

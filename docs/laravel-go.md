@@ -6,7 +6,7 @@ The [offline turn workflow](../BETA.md) must continue to work without starting L
 
 ## Laravel selects the world and the engine runs it
 
-| Owner         | Responsibility | Proposed location |
+| Owner         | Responsibility | Location |
 | ------------- | -------------- | ----------------- |
 | Application   | Accounts, sessions, game registry and access permissions    | `storage/application.sqlite` |
 | Game          | Characters, positions, orders, reports and simulation state | `storage/games/<game>/world.sqlite` |
@@ -17,6 +17,22 @@ Laravel resolves a game identifier through the registry and supplies the selecte
 The engine uses `database/sql` and has no dependency on Laravel or the registry.
 Existing commands under `cmd/` can still select a world directly.
 Keep transactions under one owner: operations on Laravel's underlying `*sql.DB` do not join a Laravel transaction.
+
+## Local application storage
+
+Copy `.env.example` to `.env`, then run `laravel key:generate` and `laravel migrate`.
+`DATABASE_URL=sqlite:storage/application.sqlite` holds accounts, sessions, cache, queued jobs and the `games` registry, and nothing else.
+A relative path resolves against the application's base path; use `sqlite:///absolute/path.sqlite` to keep the file elsewhere.
+`laravel migrate` runs only the migrations in `database/migrations`, so it never creates engine tables or opens a world.
+
+Each registry row has a stable identifier of lowercase letters, digits and single hyphens, at most 64 characters, such as `perditia`.
+The application resolves it to `storage/games/<identifier>/world.sqlite` and rejects any other identifier, so a world path cannot leave `storage/games`.
+Identifiers are lowercase so two games cannot share a world on a case-insensitive filesystem.
+The engine receives only the resolved file or connection and never reads the registry.
+
+Git ignores `.env`, everything under `storage/games`, and every `*.sqlite`, `*.db` file and SQLite sidecar such as `-wal`, `-shm` and `-journal`.
+The `storage` directory lies outside `public`, so the web server never serves these files.
+The legacy `games/` directory at the repository root stays ignored and is not part of the registry.
 
 ## Application and game migrations run separately
 

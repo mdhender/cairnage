@@ -1,11 +1,13 @@
 package migrations_test
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
 	"errors"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -128,6 +130,45 @@ func TestMigratedWorldEnforcesConstraintsAndTriggers(t *testing.T) {
 	reject(`delete from tdta_simulation_process where id_simulation_process = 3`, "44445")
 	exec(`update tdta_simulation_process set id_simulation_process = 8`)
 	check(t, world, `select fi_simulation_process from tdta_order_to_be_executed`, "8")
+}
+
+func TestWorldsKeepTheRollbackJournal(t *testing.T) {
+	ctx := t.Context()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "world.sqlite")
+	world := openWorld(t, path)
+	if _, err := migrations.Migrate(ctx, world); err != nil {
+		t.Fatal(err)
+	}
+	check(t, world, `pragma journal_mode`, "delete")
+	if _, err := os.Stat(path + "-wal"); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("an open world has a WAL file: %v", err)
+	}
+
+	// An engine-created world must not change just by being opened and read.
+	direct := filepath.Join(dir, "direct.sqlite")
+	engineDB, err := engine.OpenDatabase(ctx, direct)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := engine.CreateSchema(ctx, engineDB); err != nil {
+		t.Fatal(err)
+	}
+	engineDB.Close()
+	before, err := os.ReadFile(direct)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opened := openWorld(t, direct)
+	check(t, opened, `select count(*) > 0 from sqlite_schema`, "1")
+	opened.Close()
+	after, err := os.ReadFile(direct)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(before, after) {
+		t.Error("opening an engine-created world changed its file")
+	}
 }
 
 func TestFailedWorldMigrationRollsBack(t *testing.T) {

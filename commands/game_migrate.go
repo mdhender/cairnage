@@ -2,9 +2,8 @@ package commands
 
 import (
 	"context"
-	"database/sql"
+	"errors"
 	"fmt"
-	"net/url"
 	"os"
 
 	laravel "go.laravel.com"
@@ -69,26 +68,17 @@ func openWorld(ctx context.Context, identifier string) (*db.DB, error) {
 		return nil, fmt.Errorf("game %s's world %s is not a file", identifier, path)
 	}
 
-	if tracked, err := hasMigrationHistory(ctx, path); err != nil {
-		return nil, err
-	} else if !tracked {
-		return nil, fmt.Errorf("game %s's world has no migration history", identifier)
-	}
-
-	return gamemigrations.Open(path)
-}
-
-// hasMigrationHistory reads the world without writing, since opening it for
-// migrations switches its journal to WAL.
-func hasMigrationHistory(ctx context.Context, path string) (bool, error) {
-	conn, err := sql.Open("sqlite", (&url.URL{Scheme: "file", Path: path, RawQuery: "mode=ro"}).String())
+	world, err := gamemigrations.Open(path)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-	defer conn.Close()
+	tracked, err := world.Schema().HasTable(ctx, "migrations")
+	if err == nil && !tracked {
+		err = fmt.Errorf("game %s's world has no migration history", identifier)
+	}
+	if err != nil {
+		return nil, errors.Join(err, world.Close())
+	}
 
-	var tracked bool
-	err = conn.QueryRowContext(ctx, `select count(*) > 0 from sqlite_schema where type = 'table' and name = 'migrations'`).Scan(&tracked)
-
-	return tracked, err
+	return world, nil
 }

@@ -54,7 +54,7 @@ It claims a new directory, migrates the world, then adds the registry row.
 If either step fails, it removes the directory and leaves no registry row.
 
 `game:migrate` and `game:migrate:status` accept only registered games whose world file already exists, so they never create a world.
-They also reject a world without a `migrations` table, checking it read-only, instead of replaying the baseline over existing tables.
+They also reject a world without a `migrations` table instead of replaying the baseline over existing tables.
 Such worlds wait for [adoption](https://github.com/mdhender/cairnage/issues/216).
 
 Creating a world installs the schema only.
@@ -64,6 +64,9 @@ An empty schema has no lookup data or positions and cannot run a turn; populatin
 
 Keep the [generated SQLite schema](../SCHEMA.md) intact, including its strict tables, constraints, indexes and triggers.
 Enable foreign keys and disable recursive triggers on every game connection.
+Keep worlds on SQLite's default rollback journal, as the engine and the importer do.
+Laravel's SQLite driver switches every file it opens to WAL, so game connections use their own driver with the same settings minus WAL.
+A world then stays one file that can be copied when no turn is running, opened read-only, or opened without writing to its header.
 
 - For a fresh world, execute the complete SQL through the migration context so Laravel commits the schema and migration record together.
 - For a historical import, preserve `cmd/migrate` and `CreateSnapshot`: create tables and indexes, load rows with deferred foreign keys, then install triggers in the same transaction.

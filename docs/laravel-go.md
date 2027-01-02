@@ -1,0 +1,76 @@
+# Laravel Go integration plan
+
+Cairnage will use one Go module, one SQLite database for the Laravel application and one independent SQLite file per game.
+A gamemaster must be able to back up, restore, clone or upgrade one world without changing another world or restoring application accounts.
+The [offline turn workflow](../BETA.md) must continue to work without starting Laravel.
+
+## Laravel selects the world and the engine runs it
+
+| Owner         | Responsibility | Proposed location |
+| ------------- | -------------- | ----------------- |
+| Application   | Accounts, sessions, game registry and access permissions    | `storage/application.sqlite` |
+| Game          | Characters, positions, orders, reports and simulation state | `storage/games/<game>/world.sqlite` |
+| Engine        | Game rules, state transitions and offline operations        | `internal/engine` |
+| Shared schema | Embedded SQLite baseline and snapshot boundary              | `internal/gameschema` |
+
+Laravel resolves a game identifier through the registry and supplies the selected connection or file path to the engine.
+The engine uses `database/sql` and has no dependency on Laravel or the registry.
+Existing commands under `cmd/` can still select a world directly.
+Keep transactions under one owner: operations on Laravel's underlying `*sql.DB` do not join a Laravel transaction.
+
+## Application and game migrations run separately
+
+Register only application migrations from `database/migrations` and framework migrations with the default `laravel migrate` command.
+Selecting another connection alone would still run the application's migration list.
+Instead, construct a Laravel `db.Migrator` with the selected world connection and the game-only list from `database/game/migrations`.
+Each file records its own migration history.
+
+| Proposed command                     | Effect |
+| ------------------------------------ | ------ |
+| `laravel game:create <game>`         | Create and register a new world with an empty, migrated schema |
+| `laravel game:migrate <game>`        | Apply pending game migrations to one existing world |
+| `laravel game:migrate:status <game>` | Show that world's migration history and pending changes |
+
+Reject duplicate creation and unknown migration targets before opening a file that SQLite might create.
+An empty schema has no lookup data or positions and cannot run a turn.
+
+## Fresh worlds and historical imports share one baseline
+
+Keep the [generated SQLite schema](../SCHEMA.md) intact, including its strict tables, constraints, indexes and triggers.
+Enable foreign keys and disable recursive triggers on every game connection.
+
+- For a fresh world, execute the complete SQL through the migration context so Laravel commits the schema and migration record together.
+- For a historical import, preserve `cmd/migrate` and `CreateSnapshot`: create tables and indexes, load rows with deferred foreign keys, then install triggers in the same transaction.
+  Installing triggers earlier could change imported state.
+- For an existing world without migration history, verify the schema against the frozen baseline before recording it as applied.
+  Reject mismatches without modifying the file and never replay baseline DDL over populated tables.
+
+Freeze the baseline once released and apply later changes through forward migrations.
+Keep original worlds and `games/perditia/start.db` read-only during rehearsals.
+
+## Implementation order
+
+Batches 2 and 3 can proceed independently after the engine moves.
+The player interface remains out of scope.
+
+| Batch | Issue | Depends on | Exit condition |
+| ----: | ----- | ---------- | -------------- |
+|     1 | [Move the engine](https://github.com/mdhender/cairnage/issues/209)             | None    | All five commands build and engine behavior stays unchanged |
+|     2 | [Extract the shared schema](https://github.com/mdhender/cairnage/issues/210)   | 1       | Direct creation and snapshot import preserve schema and rollback behavior |
+|     3 | [Install Laravel Go](https://github.com/mdhender/cairnage/issues/211)          | 1       | The starter application and offline tools build in one module |
+|     4 | [Isolate application storage](https://github.com/mdhender/cairnage/issues/212) | 3       | Default migrations touch no worlds |
+|     5 | [Migrate individual games](https://github.com/mdhender/cairnage/issues/213)    | 2, 3, 4 | Game definitions match the baseline and rerunning applies nothing |
+|     6 | [Add game commands](https://github.com/mdhender/cairnage/issues/214)           | 5       | Commands target only the requested world and handle failures safely |
+|     7 | [Verify two-world isolation](https://github.com/mdhender/cairnage/issues/215)  | 6       | Engine writes and migrations leave the other world and application data unchanged |
+|     8 | [Adopt historical worlds](https://github.com/mdhender/cairnage/issues/216)     | 7       | A verified private copy gains migration history without changing game state |
+
+## Local verification
+
+Run `go test ./...` and report `go test -tags=legacy_undefined ./...` separately against the pre-move baseline.
+After installing Laravel, run the application tests and frontend build locally.
+Compare `sqlite_schema` definitions, excluding SQLite internals and migration metadata, and exercise representative constraints, trigger effects and late migration failures.
+Use two synthetic worlds with overlapping IDs to catch wrong-world writes and run an offline simulation on a disposable copy.
+Check `PRAGMA integrity_check` and `PRAGMA foreign_key_check` and reconcile historical row counts, keys and representative values before and after adoption.
+Keep private databases, player data and credentials out of Git and GitHub.
+
+See Laravel Go's [installation](https://laravel.com/go/docs/0.x/installation), [database](https://laravel.com/go/docs/0.x/database) and [migration](https://laravel.com/go/docs/0.x/migrations) guides.

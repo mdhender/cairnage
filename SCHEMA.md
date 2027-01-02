@@ -72,6 +72,10 @@ Builds and tests require neither Python nor the legacy archives.
 From the repository root, `python3 tools/schema.py ../gae/reference/schemas > internal/gameschema/schema.sql` regenerates the SQL with Python 3.10+ and SQLite 3.37+.
 The generator checks field counts and update guards and prepares insert, update and delete statements for every table before emitting the schema.
 
+The first game migration in `database/game/migrations` installs this baseline, and worlds that ran it never run it again.
+The baseline is therefore frozen, and a test pins its SHA-256.
+Change the game schema with a forward migration in `database/game/migrations`, not by editing or regenerating `schema.sql`.
+
 ## Rebuild the private snapshot
 
 The importer requires the original ZIPs under `../channing`, the inventory above in `../gae`, MDB Tools (`mdb-count` and `mdb-export`) and the [Shadowcairn backup reader](https://github.com/mdhender/shadowcairn/tree/c191caca05230d6919bbeea7bd8f5e5bc6e741fa/legacy/bakdump).

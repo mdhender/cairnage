@@ -40,6 +40,8 @@ Register only application migrations from `database/migrations` and framework mi
 Selecting another connection alone would still run the application's migration list.
 Instead, construct a Laravel `db.Migrator` with the selected world connection and the game-only list from `database/game/migrations`.
 Each file records its own migration history.
+`migrations.Open(path)` in that package opens a dedicated pool for one resolved world file, and `migrations.Migrate(ctx, world)` applies its pending game migrations.
+The first migration installs the complete baseline in Laravel's migration transaction, so a failure leaves neither schema nor migration record.
 
 | Proposed command                     | Effect |
 | ------------------------------------ | ------ |

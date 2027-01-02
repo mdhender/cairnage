@@ -43,14 +43,22 @@ Each file records its own migration history.
 `migrations.Open(path)` in that package opens a dedicated pool for one resolved world file, and `migrations.Migrate(ctx, world)` applies its pending game migrations.
 The first migration installs the complete baseline in Laravel's migration transaction, so a failure leaves neither schema nor migration record.
 
-| Proposed command                     | Effect |
+| Command                              | Effect |
 | ------------------------------------ | ------ |
 | `laravel game:create <game>`         | Create and register a new world with an empty, migrated schema |
 | `laravel game:migrate <game>`        | Apply pending game migrations to one existing world |
 | `laravel game:migrate:status <game>` | Show that world's migration history and pending changes |
 
-Reject duplicate creation and unknown migration targets before opening a file that SQLite might create.
-An empty schema has no lookup data or positions and cannot run a turn.
+`game:create` rejects an invalid identifier, a registered game and an existing `storage/games/<game>` directory before it opens any file.
+It claims a new directory, migrates the world, then adds the registry row.
+If either step fails, it removes the directory and leaves no registry row.
+
+`game:migrate` and `game:migrate:status` accept only registered games whose world file already exists, so they never create a world.
+They also reject a world without a `migrations` table, checking it read-only, instead of replaying the baseline over existing tables.
+Such worlds wait for [adoption](https://github.com/mdhender/cairnage/issues/216).
+
+Creating a world installs the schema only.
+An empty schema has no lookup data or positions and cannot run a turn; populating a world remains the job of the historical importer in `cmd/migrate`.
 
 ## Fresh worlds and historical imports share one baseline
 

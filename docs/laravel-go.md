@@ -17,6 +17,8 @@ Laravel resolves a game identifier through the registry and supplies the selecte
 The engine uses `database/sql` and has no dependency on Laravel or the registry.
 Existing commands under `cmd/` can still select a world directly.
 Keep transactions under one owner: operations on Laravel's underlying `*sql.DB` do not join a Laravel transaction.
+Pass the world's `Pool()` to engine functions such as `OpenGamemasterTasks` and `CompleteGamemasterTask` outside any Laravel transaction on that world.
+The engine opens its own transactions, so a call made inside one waits for the caller's write lock and fails after the busy timeout.
 
 ## Local application storage
 
@@ -99,6 +101,7 @@ Run `go test ./...` and report `go test -tags=legacy_undefined ./...` separately
 After installing Laravel, run the application tests and frontend build locally.
 Compare `sqlite_schema` definitions, excluding SQLite internals and migration metadata, and exercise representative constraints, trigger effects and late migration failures.
 Use two synthetic worlds with overlapping IDs to catch wrong-world writes and run an offline simulation on a disposable copy.
+`TestEngineChangesOnlyTheSelectedWorld` in `tests/feature` does this: it completes a gamemaster task and migrates one world, then checks the other world byte for byte and the application's rows.
 Check `PRAGMA integrity_check` and `PRAGMA foreign_key_check` and reconcile historical row counts, keys and representative values before and after adoption.
 Keep private databases, player data and credentials out of Git and GitHub.
 

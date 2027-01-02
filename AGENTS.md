@@ -49,6 +49,18 @@
   Include the source location, triggering conditions and game impact.
   If GitHub is unavailable, report what still needs filing and continue.
 
+## Laravel application
+
+- The repository root is also a Laravel for Go application in the same module, `github.com/mdhender/cairnage`.
+  It lives in `bootstrap/`, `routes/`, `handlers/`, `models/`, `commands/`, `database/`, `resources/` and `tests/`.
+- Keep the engine independent: nothing under `internal/` or `cmd/` may import `go.laravel.com` or the application packages.
+  The offline workflow in BETA.md must run without Laravel, `.env` or Node.js.
+- Check the installed framework docs instead of guessing APIs from Laravel for PHP.
+  Load the matching skill under `.agents/skills/`, starting with `writing-laravel-go-apps`.
+- Copy `.env.example` to `.env` and run `laravel key:generate` and `laravel migrate` before `laravel dev`.
+  Never commit `.env`, SQLite files or build output.
+- Run `npm run check` and `npm run build` after frontend changes, and `go test ./...` after Go changes.
+
 ## Delivery
 
 - Test locally only.

@@ -15,6 +15,22 @@
 /.zed
 .amp/portals/*
 
+# Laravel application: secrets, build output and local databases
+.env
+.env.backup
+.env.production
+/app
+/app.exe
+/bootstrap/ssr
+/node_modules
+/public/build
+/public/hot
+/storage/framework/air
+/storage/framework/air-queue
+*.sqlite
+*.sqlite-*
+Thumbs.db
+
 # Private development credentials and editor backups
 /.env.agents.local
 /.env.agents.local.*

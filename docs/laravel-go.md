@@ -50,6 +50,7 @@ The first migration installs the complete baseline in Laravel's migration transa
 | `laravel game:create <game>`         | Create and register a new world with an empty, migrated schema |
 | `laravel game:migrate <game>`        | Apply pending game migrations to one existing world |
 | `laravel game:migrate:status <game>` | Show that world's migration history and pending changes |
+| `laravel game:adopt <game>`          | Verify an existing world without history, record the baseline, migrate and register it |
 
 `game:create` rejects an invalid identifier, a registered game and an existing `storage/games/<game>` directory before it opens any file.
 It claims a new directory, migrates the world, then adds the registry row.
@@ -57,10 +58,49 @@ If either step fails, it removes the directory and leaves no registry row.
 
 `game:migrate` and `game:migrate:status` accept only registered games whose world file already exists, so they never create a world.
 They also reject a world without a `migrations` table instead of replaying the baseline over existing tables.
-Such worlds wait for [adoption](https://github.com/mdhender/cairnage/issues/216).
+Such worlds need adoption first.
 
 Creating a world installs the schema only.
 An empty schema has no lookup data or positions and cannot run a turn; populating a world remains the job of the historical importer in `cmd/migrate`.
+
+## Historical worlds join the registry by adoption
+
+`cmd/migrate`, `cmd/clean`, `cmd/seed` and `cmd/simulate` write worlds with the complete baseline and game data but no migration history.
+`laravel game:adopt <game>` takes such a world at `storage/games/<game>/world.sqlite` and gives it that history without running the baseline DDL.
+Before it writes anything, it compares every table, index and trigger definition in the world with the frozen baseline and runs `PRAGMA integrity_check` and `PRAGMA foreign_key_check`.
+It names the first differing object, such as a missing trigger or an extra table, and rejects the world if anything differs or either check fails.
+A rejected world keeps its bytes and stays unregistered.
+Otherwise it records the baseline as applied, checking the schema again inside that transaction, then applies pending forward migrations and registers the game if needed.
+Game rows are never rewritten, and triggers never fire on imported state, so the importer's tables, rows, then triggers order still holds.
+Adopting an adopted world applies only pending migrations, like `game:migrate`, and leaves an up-to-date world byte for byte unchanged.
+
+Adopt a private copy, never the original.
+From the repository root, with no turn running on the source:
+
+```sh
+umask 077
+mkdir storage/games/perditia
+install -m 600 games/perditia/start.db storage/games/perditia/world.sqlite
+laravel game:adopt perditia
+laravel game:migrate:status perditia
+```
+
+`install -m 600` gives the copy a writable mode; a plain `cp` of the read-only `start.db` produces a read-only copy that adoption cannot write, and it fails without changing the file.
+To rehearse, set `APP_BASE_PATH` to a disposable directory with its own `.env` and `laravel migrate`, so the rehearsal registry and world stay apart from the real ones.
+Compare `sqlite3 -readonly world.sqlite .dump` before and after adoption: only the `migrations` table, its rows and its `sqlite_sequence` entry should differ.
+
+## Back up, recover and upgrade one world
+
+Each world is one rollback-journal file, so a backup is a copy of that file taken while no turn, migration or adoption runs on it.
+Use `sqlite3 -readonly world.sqlite ".backup backup.sqlite"` to copy it consistently even if a reader is open.
+Keep backups under `storage/games` or another private directory; they hold player data and must stay out of Git, issues and chat.
+
+To upgrade a world, back it up, run `laravel game:migrate:status <game>` to see pending migrations, then `laravel game:migrate <game>`.
+Each migration commits with its record, so a failed migration leaves the world at the last successful one; fix the cause and run it again.
+To recover, stop work on the game, move the damaged `world.sqlite` aside and install the backup in its place with mode 600.
+The registry row stays as it is, since it names only the game, and the restored file's own `migrations` table says which migrations it has.
+Run `game:migrate <game>` afterwards to bring the restored world up to date.
+Restoring a world never touches application accounts or other worlds.
 
 ## Fresh worlds and historical imports share one baseline
 
@@ -73,8 +113,8 @@ A world then stays one file that can be copied when no turn is running, opened r
 - For a fresh world, execute the complete SQL through the migration context so Laravel commits the schema and migration record together.
 - For a historical import, preserve `cmd/migrate` and `CreateSnapshot`: create tables and indexes, load rows with deferred foreign keys, then install triggers in the same transaction.
   Installing triggers earlier could change imported state.
-- For an existing world without migration history, verify the schema against the frozen baseline before recording it as applied.
-  Reject mismatches without modifying the file and never replay baseline DDL over populated tables.
+- For an existing world without migration history, `game:adopt` verifies the schema against the frozen baseline before recording it as applied.
+  It rejects mismatches without modifying the file and never replays baseline DDL over populated tables.
 
 Freeze the baseline once released and apply later changes through forward migrations.
 Keep original worlds and `games/perditia/start.db` read-only during rehearsals.

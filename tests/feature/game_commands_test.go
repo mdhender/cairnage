@@ -2,6 +2,7 @@ package feature_test
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"os"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"go.laravel.com/laraveltest"
 
 	gamemigrations "app/database/game/migrations"
+	"app/internal/engine"
 	"app/tests"
 )
 
@@ -144,5 +146,85 @@ func TestFailedGameCreationLeavesNoRegistryEntryOrWorld(t *testing.T) {
 	client.AssertDatabaseMissing("games", db.Values{"identifier": "alpha"})
 	if _, err := os.Stat(filepath.Join(games, "alpha")); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("failed creation left the world directory: %v", err)
+	}
+}
+
+func TestGameAdoptVerifiesAndRegistersHistoricalWorlds(t *testing.T) {
+	client, games := newGameClient(t)
+
+	// The gamemaster copies a read-only import into place, as the plan says.
+	source := filepath.Join(t.TempDir(), "start.db")
+	conn, err := engine.OpenDatabase(t.Context(), source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = engine.CreateSnapshot(t.Context(), conn, func(tx *sql.Tx) error {
+		_, err := tx.Exec(worldFixture)
+		return err
+	})
+	conn.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(source, 0o400); err != nil {
+		t.Fatal(err)
+	}
+	imported := readFile(t, source)
+	install := func(game string, contents []byte) string {
+		t.Helper()
+		world := filepath.Join(games, game, "world.sqlite")
+		if err := os.MkdirAll(filepath.Dir(world), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(world, contents, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return world
+	}
+
+	historical := install("perditia", imported)
+	client.Command("game:migrate perditia").AssertFailed().AssertErrorOutputContains("not registered")
+	client.Command("game:adopt perditia").AssertSuccessful().
+		AssertErrorOutputContains("Adopted game perditia and recorded 1 migrations.").
+		AssertErrorOutputContains("Registered game perditia.")
+	client.AssertDatabaseHas("games", db.Values{"identifier": "perditia"})
+	client.Command("game:migrate:status perditia").AssertSuccessful().AssertOutputContains(gamemigrations.All[0].Name).AssertOutputContains("ran")
+	client.Command("game:migrate perditia").AssertSuccessful().AssertErrorOutputContains("no pending migrations")
+	world := openSQLite(t, historical)
+	var position, day string
+	if err := world.QueryRow(`select group_concat(id_position), (select dl_current_module_date from tkey_Mystic_Realms_game) from tkey_Mystic_Realms_position`).Scan(&position, &day); err != nil || position != "11" || day != "12" {
+		t.Errorf("the adopted world has positions %q on day %q (%v), want 11 on day 12", position, day, err)
+	}
+	world.Close()
+
+	adopted := readFile(t, historical)
+	client.Command("game:adopt perditia").AssertSuccessful().AssertErrorOutputContains("already has migration history")
+	if !slices.Equal(readFile(t, historical), adopted) {
+		t.Error("repeat adoption changed the world")
+	}
+
+	// An incompatible world stays unchanged and unregistered.
+	changed := install("changed", imported)
+	raw := openSQLite(t, changed)
+	if _, err := raw.Exec(`create table notes (id integer primary key)`); err != nil {
+		t.Fatal(err)
+	}
+	raw.Close()
+	before := readFile(t, changed)
+	client.Command("game:adopt changed").AssertFailed().AssertErrorOutputContains("table notes is not in the baseline")
+	client.AssertDatabaseMissing("games", db.Values{"identifier": "changed"})
+	if !slices.Equal(readFile(t, changed), before) {
+		t.Error("a rejected adoption changed the world")
+	}
+
+	client.Command("game:adopt ghost").AssertFailed().AssertErrorOutputContains("has no world")
+	client.AssertDatabaseMissing("games", db.Values{"identifier": "ghost"})
+	if _, err := os.Stat(filepath.Join(games, "ghost")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("adopting a missing world created it: %v", err)
+	}
+	client.CommandArgs([]string{"game:adopt", "../perditia"}).AssertFailed().AssertErrorOutputContains("invalid game identifier")
+
+	if !slices.Equal(readFile(t, source), imported) {
+		t.Error("the read-only import changed")
 	}
 }

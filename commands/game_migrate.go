@@ -61,11 +61,8 @@ func openWorld(ctx context.Context, identifier string) (*db.DB, error) {
 	if err != nil {
 		return nil, err
 	}
-	// SQLite would create a missing file.
-	if info, err := os.Stat(path); err != nil {
-		return nil, fmt.Errorf("game %s has no world: %w", identifier, err)
-	} else if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("game %s's world %s is not a file", identifier, path)
+	if err := requireWorldFile(identifier, path); err != nil {
+		return nil, err
 	}
 
 	world, err := gamemigrations.Open(path)
@@ -74,11 +71,23 @@ func openWorld(ctx context.Context, identifier string) (*db.DB, error) {
 	}
 	tracked, err := world.Schema().HasTable(ctx, "migrations")
 	if err == nil && !tracked {
-		err = fmt.Errorf("game %s's world has no migration history", identifier)
+		err = fmt.Errorf("game %s's world has no migration history; adopt it with game:adopt", identifier)
 	}
 	if err != nil {
 		return nil, errors.Join(err, world.Close())
 	}
 
 	return world, nil
+}
+
+// requireWorldFile refuses a missing world, which SQLite would create, and
+// anything that is not a regular file.
+func requireWorldFile(identifier, path string) error {
+	if info, err := os.Stat(path); err != nil {
+		return fmt.Errorf("game %s has no world: %w", identifier, err)
+	} else if !info.Mode().IsRegular() {
+		return fmt.Errorf("game %s's world %s is not a file", identifier, path)
+	}
+
+	return nil
 }

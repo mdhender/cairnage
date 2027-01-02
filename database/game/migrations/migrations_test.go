@@ -7,6 +7,8 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
+	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -195,6 +197,95 @@ func TestFailedWorldMigrationRollsBack(t *testing.T) {
 	}
 }
 
+func TestAdoptionKeepsHistoricalState(t *testing.T) {
+	ctx := t.Context()
+	path := filepath.Join(t.TempDir(), "world.sqlite")
+	historicalWorld(t, path, func(tx *sql.Tx) error {
+		// The attachment precedes its message, as only deferred foreign keys
+		// allow, and the game row is one a trigger would have checked.
+		_, err := tx.Exec(`insert into tdta_attachment(id_attachment, fi_message, ds_file_name_in_email) values (5, 9, 'orders.txt');
+			insert into tdta_message(id_message, ds_subject) values (9, 'Turn 231');
+			insert into tfix_Mystic_Realms_simulation_status values (1, 'Ready');
+			insert into tkey_Mystic_Realms_game(id_game, fi_simulation_status, dl_current_module_date) values (10, 1, 226)`)
+		return err
+	})
+	before := contents(t, path)
+
+	const later = "2099_01_01_000000_add_world_notes"
+	original := migrations.All
+	migrations.All = append(slices.Clone(original), db.Migration{Name: later, Run: func(ctx context.Context) error {
+		_, err := db.Exec(ctx, "create table world_notes (id integer primary key)")
+		return err
+	}})
+	t.Cleanup(func() { migrations.All = original })
+
+	world := openWorld(t, path)
+	if ran, err := migrations.Adopt(ctx, world); err != nil || ran != 2 {
+		t.Fatalf("adoption recorded %d migrations (%v), want the baseline and one later migration", ran, err)
+	}
+	check(t, world, `select group_concat(migration || ':' || batch, ' ') from (select * from migrations order by id)`, migrations.All[0].Name+":1 "+later+":1")
+	check(t, world, `select count(*) from world_notes`, "0")
+	check(t, world, `pragma integrity_check`, "ok")
+	check(t, world, `select count(*) from pragma_foreign_key_check`, "0")
+	check(t, world, `select ds_subject from tdta_message join tdta_attachment on fi_message = id_message`, "Turn 231")
+	world.Close()
+	if after := contents(t, path); !maps.Equal(after, before) {
+		t.Fatalf("adoption changed game rows:\nbefore %v\nafter  %v", before, after)
+	}
+
+	adopted, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ran, err := migrations.Adopt(ctx, openWorld(t, path)); err != nil || ran != 0 {
+		t.Fatalf("repeat adoption recorded %d migrations (%v), want none", ran, err)
+	}
+	if again, err := os.ReadFile(path); err != nil || !bytes.Equal(again, adopted) {
+		t.Errorf("repeat adoption changed the world (%v)", err)
+	}
+}
+
+func TestAdoptionRejectsIncompatibleWorlds(t *testing.T) {
+	for name, tc := range map[string]struct {
+		change, reason string
+	}{
+		"missing trigger":  {`drop trigger ` + firstTrigger(t), "is missing"},
+		"extra table":      {`create table notes (id integer primary key)`, "table notes is not in the baseline"},
+		"changed index":    {`drop index ix_tdta_attachment_0; create index ix_tdta_attachment_0 on tdta_attachment (ds_file_name_in_email)`, "index ix_tdta_attachment_0 has a different definition"},
+		"broken reference": {`insert into tdta_attachment(fi_message) values (9)`, "1 foreign key violations"},
+		// An empty history skips the first check, so the one that records the
+		// baseline must reject the world.
+		"empty history": {`create table migrations (id integer primary key autoincrement, migration varchar not null, batch integer not null);
+			drop trigger ` + firstTrigger(t), "is missing"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "world.sqlite")
+			historicalWorld(t, path, nil)
+			// Change the world without the foreign keys the engine enforces.
+			raw, err := sql.Open("sqlite", path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = raw.Exec(tc.change)
+			raw.Close()
+			if err != nil {
+				t.Fatal(err)
+			}
+			before, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if ran, err := migrations.Adopt(t.Context(), openWorld(t, path)); err == nil || !strings.Contains(err.Error(), tc.reason) || ran != 0 {
+				t.Fatalf("got %d migrations and %v, want a rejection containing %q", ran, err, tc.reason)
+			}
+			if after, err := os.ReadFile(path); err != nil || !bytes.Equal(after, before) {
+				t.Errorf("a rejected adoption changed the world (%v)", err)
+			}
+		})
+	}
+}
+
 func TestGameAndApplicationMigrationsStayApart(t *testing.T) {
 	application := bootstrap.Options().Migrations
 	for _, game := range migrations.All {
@@ -261,4 +352,88 @@ func definitions(t *testing.T, conn *sql.DB) []string {
 	}
 
 	return defs
+}
+
+// historicalWorld creates a world the way the historical importer does:
+// tables, then rows, then triggers, with no migration history.
+func historicalWorld(t *testing.T, path string, load func(*sql.Tx) error) {
+	t.Helper()
+	conn, err := engine.OpenDatabase(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if err := engine.CreateSnapshot(t.Context(), conn, load); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// contents summarizes every game table's row count and rows, read-only.
+func contents(t *testing.T, path string) map[string]string {
+	t.Helper()
+	conn, err := sql.Open("sqlite", "file:"+path+"?mode=ro")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	rows, err := conn.Query(`select name from sqlite_schema where type = 'table'
+		and name not like 'sqlite\_%' escape '\' and name not in ('migrations', 'world_notes')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tables []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			t.Fatal(err)
+		}
+		tables = append(tables, name)
+	}
+	rows.Close()
+
+	summary := map[string]string{}
+	for _, table := range tables {
+		rows, err := conn.Query(`select rowid, * from [` + table + `] order by rowid`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		columns, _ := rows.Columns()
+		values := make([]any, len(columns))
+		pointers := make([]any, len(columns))
+		for i := range values {
+			pointers[i] = &values[i]
+		}
+		hash, count := sha256.New(), 0
+		for rows.Next() {
+			if err := rows.Scan(pointers...); err != nil {
+				t.Fatal(err)
+			}
+			fmt.Fprintf(hash, "%#v\n", values)
+			count++
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
+		rows.Close()
+		if count > 0 {
+			summary[table] = fmt.Sprintf("%d rows %x", count, hash.Sum(nil)[:8])
+		}
+	}
+	if len(tables) != 564 {
+		t.Fatalf("found %d game tables, want 564", len(tables))
+	}
+
+	return summary
+}
+
+func firstTrigger(t *testing.T) string {
+	t.Helper()
+	_, triggers := gameschema.Split()
+	_, rest, ok := strings.Cut(triggers, "CREATE TRIGGER ")
+	if !ok {
+		t.Fatal("the baseline has no trigger")
+	}
+	name, _, _ := strings.Cut(rest, " ")
+
+	return name
 }

@@ -51,7 +51,7 @@
 
 ## Laravel application
 
-- The repository root is also a Laravel for Go application in the same module, `github.com/mdhender/cairnage`.
+- The repository root is also a Laravel for Go application in the same Go module, `app`, which matches the Laravel starter so framework upgrades apply cleanly.
   It lives in `bootstrap/`, `routes/`, `handlers/`, `models/`, `commands/`, `database/`, `resources/` and `tests/`.
 - Keep the engine independent: nothing under `internal/` or `cmd/` may import `go.laravel.com` or the application packages.
   The offline workflow in BETA.md must run without Laravel, `.env` or Node.js.

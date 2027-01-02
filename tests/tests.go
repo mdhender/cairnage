@@ -5,7 +5,7 @@ import (
 
 	"go.laravel.com/laraveltest"
 
-	"github.com/mdhender/cairnage/bootstrap"
+	"app/bootstrap"
 )
 
 func New(t testing.TB, with ...laraveltest.Option) *laraveltest.Client {

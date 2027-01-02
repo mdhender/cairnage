@@ -3,7 +3,7 @@ package factories
 import (
 	"go.laravel.com/factory"
 
-	"github.com/mdhender/cairnage/models"
+	"app/models"
 )
 
 var User = factory.New(func(fake *factory.Faker) models.User {

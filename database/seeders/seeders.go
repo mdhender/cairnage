@@ -5,8 +5,8 @@ import (
 
 	laravel "go.laravel.com"
 
-	"github.com/mdhender/cairnage/database/factories"
-	"github.com/mdhender/cairnage/models"
+	"app/database/factories"
+	"app/models"
 )
 
 var All = []laravel.Seeder{

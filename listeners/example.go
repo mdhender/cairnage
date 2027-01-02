@@ -4,7 +4,7 @@ import (
 	"context"
 	"log/slog"
 
-	"github.com/mdhender/cairnage/events"
+	"app/events"
 )
 
 func HandleExample(ctx context.Context, e events.ExampleEvent) error {

@@ -4,7 +4,7 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
-	"github.com/mdhender/cairnage/models"
+	"app/models"
 )
 
 func Channels(channel *routing.Channels) {

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mdhender/cairnage/internal/engine"
+	"app/internal/engine"
 )
 
 func TestGameSchema(t *testing.T) {

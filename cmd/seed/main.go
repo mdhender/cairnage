@@ -12,7 +12,7 @@ import (
 	"os"
 	"os/signal"
 
-	"github.com/mdhender/cairnage/internal/engine"
+	"app/internal/engine"
 )
 
 func main() {

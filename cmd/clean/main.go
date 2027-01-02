@@ -14,7 +14,7 @@ import (
 	"os/signal"
 	"slices"
 
-	"github.com/mdhender/cairnage/internal/engine"
+	"app/internal/engine"
 )
 
 // The approved Batch 1 plan for Game 10: release scenario characters 93007,

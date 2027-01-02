@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mdhender/cairnage/internal/gameschema"
+	"app/internal/gameschema"
 	_ "modernc.org/sqlite"
 )
 

@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/mdhender/cairnage/internal/engine"
+	"app/internal/engine"
 )
 
 func TestSetupDump(t *testing.T) {

@@ -9,16 +9,16 @@ import (
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
 
-	"github.com/mdhender/cairnage/commands"
-	"github.com/mdhender/cairnage/database/migrations"
-	"github.com/mdhender/cairnage/database/schema"
-	"github.com/mdhender/cairnage/database/seeders"
-	"github.com/mdhender/cairnage/jobs"
-	"github.com/mdhender/cairnage/listeners"
-	"github.com/mdhender/cairnage/models"
-	"github.com/mdhender/cairnage/resources"
-	"github.com/mdhender/cairnage/routes"
-	"github.com/mdhender/cairnage/services"
+	"app/commands"
+	"app/database/migrations"
+	"app/database/schema"
+	"app/database/seeders"
+	"app/jobs"
+	"app/listeners"
+	"app/models"
+	"app/resources"
+	"app/routes"
+	"app/services"
 )
 
 func Options() laravel.Options {

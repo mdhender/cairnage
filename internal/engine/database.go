@@ -11,7 +11,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/mdhender/cairnage/internal/gameschema"
+	"app/internal/gameschema"
 	_ "modernc.org/sqlite"
 )
 

@@ -3,7 +3,7 @@ package main
 import (
 	laravel "go.laravel.com"
 
-	"github.com/mdhender/cairnage/bootstrap"
+	"app/bootstrap"
 )
 
 func main() {

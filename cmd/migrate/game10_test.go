@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mdhender/cairnage/internal/engine"
+	"app/internal/engine"
 )
 
 func TestGame10Recovery(t *testing.T) {

@@ -5,7 +5,7 @@ import (
 
 	laravel "go.laravel.com"
 
-	"github.com/mdhender/cairnage/tests"
+	"app/tests"
 )
 
 func TestTheWelcomePageRenders(t *testing.T) {

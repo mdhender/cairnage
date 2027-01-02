@@ -6,18 +6,14 @@ package engine
 import (
 	"context"
 	"database/sql"
-	_ "embed"
 	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
-	"strings"
 
+	"github.com/mdhender/cairnage/internal/gameschema"
 	_ "modernc.org/sqlite"
 )
-
-//go:embed schema.sql
-var schema string
 
 // OpenDatabase opens a game file, creating an empty file if needed. Use
 // CreateSchema once for a new game. The caller owns the returned pool.
@@ -70,10 +66,7 @@ func CreateSchema(ctx context.Context, db *sql.DB) error {
 // The load runs with deferred foreign keys, so cycles need no dummy records.
 // Returning an error rolls back both data and schema.
 func CreateSnapshot(ctx context.Context, db *sql.DB, load func(*sql.Tx) error) error {
-	boundary := strings.Index(schema, "-- Snapshot boundary:")
-	if boundary < 0 {
-		return fmt.Errorf("missing schema snapshot boundary")
-	}
+	tables, triggers := gameschema.Split()
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -86,7 +79,7 @@ func CreateSnapshot(ctx context.Context, db *sql.DB, load func(*sql.Tx) error) e
 	if !enabled {
 		return fmt.Errorf("creating game schema requires SQLite foreign keys")
 	}
-	if _, err := tx.ExecContext(ctx, schema[:boundary]); err != nil {
+	if _, err := tx.ExecContext(ctx, tables); err != nil {
 		return fmt.Errorf("create game schema: %w", err)
 	}
 	if load != nil {
@@ -97,7 +90,7 @@ func CreateSnapshot(ctx context.Context, db *sql.DB, load func(*sql.Tx) error) e
 			return err
 		}
 	}
-	if _, err := tx.ExecContext(ctx, schema[boundary:]); err != nil {
+	if _, err := tx.ExecContext(ctx, triggers); err != nil {
 		return fmt.Errorf("install game triggers: %w", err)
 	}
 	return tx.Commit()

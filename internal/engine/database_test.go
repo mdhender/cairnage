@@ -5,6 +5,7 @@ package engine_test
 
 import (
 	"database/sql"
+	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -127,6 +128,20 @@ func TestHistoricalSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
+	// A failed load must roll back its rows and the schema.
+	loadErr := errors.New("load failed")
+	if err := engine.CreateSnapshot(ctx, db, func(tx *sql.Tx) error {
+		if _, err := tx.Exec(`INSERT INTO tdta_message(id_message) VALUES (7)`); err != nil {
+			return err
+		}
+		return loadErr
+	}); !errors.Is(err, loadErr) {
+		t.Fatalf("expected the load error, got %v", err)
+	}
+	var objects int
+	if err := db.QueryRow(`SELECT count(*) FROM sqlite_schema`).Scan(&objects); err != nil || objects != 0 {
+		t.Fatalf("failed load left %d schema objects (%v)", objects, err)
+	}
 	// A missing parent must fail at commit and leave the file reusable.
 	if err := engine.CreateSnapshot(ctx, db, func(tx *sql.Tx) error {
 		_, err := tx.Exec(`INSERT INTO tdta_attachment(fi_message) VALUES (7)`)

@@ -4,7 +4,9 @@
 Every connection enforces foreign keys and allows nested triggers without direct recursion.
 The caller closes the returned `*sql.DB`.
 
-`engine.CreateSchema(ctx, db)` installs [schema.sql](internal/engine/schema.sql) in one transaction.
+`engine.CreateSchema(ctx, db)` installs [schema.sql](internal/gameschema/schema.sql) in one transaction.
+Package `gameschema` embeds that file as the one authoritative baseline for the engine, the historical importer and game migrations.
+`gameschema.Baseline()` returns the complete SQL, and `gameschema.Split()` divides it at the snapshot boundary.
 A name conflict rolls back the installation.
 The schema contains no player data, lookup rows or placeholder IDs.
 An empty database cannot run a turn.
@@ -63,11 +65,11 @@ Two additional triggers maintain setup timestamps.
 
 ## Regeneration and verification
 
-Go embeds the checked-in SQL.
+Go embeds the checked-in SQL in `internal/gameschema`, which depends only on the standard library.
 Builds and tests require neither Python nor the legacy archives.
 `CGO_ENABLED=0 go test ./...` exercises fresh files, constraint failures, trigger effects, rollback and integrity checks.
 
-From the repository root, `python3 tools/schema.py ../gae/reference/schemas > internal/engine/schema.sql` regenerates the SQL with Python 3.10+ and SQLite 3.37+.
+From the repository root, `python3 tools/schema.py ../gae/reference/schemas > internal/gameschema/schema.sql` regenerates the SQL with Python 3.10+ and SQLite 3.37+.
 The generator checks field counts and update guards and prepares insert, update and delete statements for every table before emitting the schema.
 
 ## Rebuild the private snapshot

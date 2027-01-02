@@ -1,4 +1,5 @@
 {
+    "name": "cairnage",
     "private": true,
     "type": "module",
     "scripts": {
